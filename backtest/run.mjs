@@ -1,0 +1,116 @@
+// Backtest mesin sinyal vnxytech (aturan sama dengan web/app.js) pada data historis PAXG/USDT Binance.
+// Data: arsip publik data.binance.vision (zip bulanan). Hasil: backtest/hasil.json
+import { execFileSync } from 'node:child_process';
+import { writeFileSync, mkdirSync, existsSync } from 'node:fs';
+
+const IV = { M5: '5m', M15: '15m', M30: '30m', H1: '1h', H4: '4h', D1: '1d' };
+const MONTHS = { M5: 3, M15: 6, M30: 6, H1: 12, H4: 24, D1: 72 };
+const HTF = { M5: 'M30', M15: 'H1', M30: 'H4', H1: 'H4', H4: 'D1', D1: null };
+const P = { ma1: 20, ma2: 50, rsi: 14 };
+mkdirSync('/tmp/bt', { recursive: true });
+
+function monthsBack(n) {
+  const out = [], d = new Date(); d.setUTCDate(1);
+  for (let k = 1; k <= n; k++) { const x = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() - k, 1)); out.unshift(x.getUTCFullYear() + '-' + String(x.getUTCMonth() + 1).padStart(2, '0')); }
+  return out;
+}
+async function loadTf(tf) {
+  const rows = [];
+  for (const m of monthsBack(MONTHS[tf])) {
+    const name = `PAXGUSDT-${IV[tf]}-${m}`, zip = `/tmp/bt/${name}.zip`;
+    if (!existsSync(zip)) {
+      const r = await fetch(`https://data.binance.vision/data/spot/monthly/klines/PAXGUSDT/${IV[tf]}/${name}.zip`);
+      if (!r.ok) { console.log('lewati', name, r.status); continue; }
+      writeFileSync(zip, Buffer.from(await r.arrayBuffer()));
+    }
+    const csv = execFileSync('unzip', ['-p', zip]).toString();
+    for (const line of csv.split('\n')) {
+      const f = line.split(','); if (f.length < 5 || isNaN(+f[0])) continue;
+      let t = +f[0]; if (t > 1e14) t = Math.floor(t / 1000); // sejak 2025 data dalam mikrodetik
+      rows.push({ t, o: +f[1], h: +f[2], l: +f[3], c: +f[4] });
+    }
+  }
+  rows.sort((a, b) => a.t - b.t);
+  return rows.filter((r, i) => i === 0 || r.t !== rows[i - 1].t);
+}
+
+const ema = (a, k) => { const m = 2 / (k + 1), o = [a[0]]; for (let i = 1; i < a.length; i++) o.push(a[i] * m + o[i - 1] * (1 - m)); return o; };
+function smaA(c, k) { const o = new Array(c.length).fill(null); let s = 0; for (let i = 0; i < c.length; i++) { s += c[i]; if (i >= k) s -= c[i - k]; if (i >= k - 1) o[i] = s / k; } return o; }
+function rsiA(c, k) { const o = [null]; let g = 0, l = 0;
+  for (let i = 1; i < c.length; i++) { const d = c[i] - c[i - 1], u = Math.max(d, 0), dn = Math.max(-d, 0);
+    if (i <= k) { g += u / k; l += dn / k; o.push(i < k ? null : 100 - 100 / (1 + g / (l || 1e-9))); } else { g = (g * (k - 1) + u) / k; l = (l * (k - 1) + dn) / k; o.push(100 - 100 / (1 + g / (l || 1e-9))); } }
+  return o; }
+function atrA(v, k) { const o = new Array(v.length).fill(null); let a = null;
+  for (let i = 1; i < v.length; i++) { const tr = Math.max(v[i].h - v[i].l, Math.abs(v[i].h - v[i - 1].c), Math.abs(v[i].l - v[i - 1].c)); a = a == null ? tr : (a * (k - 1) + tr) / k; if (i >= k) o[i] = a; } return o; }
+function smcEvents(v) { const K = 3; let sH = null, sL = null, dir = 0; const ev = [];
+  const isH = i => { for (let j = i - K; j <= i + K; j++) if (v[j].h > v[i].h) return false; return true; };
+  const isL = i => { for (let j = i - K; j <= i + K; j++) if (v[j].l < v[i].l) return false; return true; };
+  for (let i = 0; i < v.length; i++) { const s0 = i - K;
+    if (s0 >= K) { if (isH(s0)) sH = { i: s0, p: v[s0].h, used: false }; if (isL(s0)) sL = { i: s0, p: v[s0].l, used: false }; }
+    if (sH && !sH.used && v[i].c > sH.p) { ev.push({ t: dir === 1 ? 'BOS' : 'CHoCH', d: 1, b: i }); sH.used = true; dir = 1; }
+    if (sL && !sL.used && v[i].c < sL.p) { ev.push({ t: dir === -1 ? 'BOS' : 'CHoCH', d: -1, b: i }); sL.used = true; dir = -1; } }
+  return ev; }
+
+// indikator penuh; nilai di indeks i hanya memakai data <= i (sama dengan aplikasi)
+function indicators(v) {
+  const c = v.map(x => x.c), m1 = smaA(c, P.ma1), m2 = smaA(c, P.ma2), r = rsiA(c, P.rsi), atr = atrA(v, 14);
+  const e12 = ema(c, 12), e26 = ema(c, 26), macd = c.map((_, k) => e12[k] - e26[k]), sg = ema(macd, 9);
+  const ev = smcEvents(v), lastEvAt = new Array(v.length).fill(null); let k = 0, cur = null;
+  for (let i = 0; i < v.length; i++) { while (k < ev.length && ev[k].b <= i) cur = ev[k++]; lastEvAt[i] = cur; }
+  const trend = c.map((x, i) => m1[i] == null || m2[i] == null ? 0 : x > m1[i] && m1[i] > m2[i] ? 1 : x < m1[i] && m1[i] < m2[i] ? -1 : 0);
+  const score = c.map((_, i) => {
+    const rr = r[i], e = lastEvAt[i] && lastEvAt[i].b >= i - 20 ? lastEvAt[i].d : 0;
+    return trend[i] + (macd[i] - sg[i] > 0 ? 1 : -1) + (rr == null ? 0 : rr > 70 || rr < 30 ? 0 : rr >= 50 ? 1 : -1) + e;
+  });
+  return { trend, score, atr };
+}
+
+function backtest(v, ind, htf) {
+  const res = []; let pos = null; let hk = 0;
+  const htfTrendAt = t => { if (!htf) return 0; while (hk + 1 < htf.v.length && htf.v[hk + 1].t + htf.ms <= t) hk++; return htf.v[hk].t + htf.ms <= t ? htf.ind.trend[hk] : 0; };
+  const ms = v[1].t - v[0].t;
+  const close = (p, price, why) => { const leg = (price - p.entry) * p.dir / p.R; p.realR += p.open * leg; p.open = 0; p.why = why; res.push(p); };
+  for (let i = 60; i < v.length; i++) {
+    const b = v[i];
+    if (pos) { // jalankan posisi di candle i (konservatif: SL dicek lebih dulu)
+      const d = pos.dir, adverse = d > 0 ? b.l : b.h, fav = d > 0 ? b.h : b.l;
+      if ((adverse - pos.sl) * d <= 0) { close(pos, pos.sl, pos.stage >= 2 ? 'SL di TP1' : pos.stage >= 1 ? 'Break even' : 'Stop Loss'); pos = null; }
+      else {
+        const prog = (fav - pos.entry) * d;
+        if (prog >= pos.R && pos.stage < 1) { pos.stage = 1; pos.realR += 0.5 * 1; pos.open -= 0.5; pos.sl = pos.entry; pos.tp1 = true; }
+        if (prog >= 2 * pos.R && pos.stage < 2) { pos.stage = 2; pos.realR += 0.3 * 2; pos.open -= 0.3; pos.sl = pos.entry + d * pos.R; }
+        if (prog >= 3 * pos.R) { close(pos, pos.entry + d * 3 * pos.R, 'TP3'); pos = null; }
+      }
+    }
+    // sinyal baru dari candle i yang sudah tutup
+    const sc = ind.score[i], tr = ind.trend[i], ht = htfTrendAt(b.t + ms);
+    const want = sc >= 2 && tr >= 0 && ht !== -1 ? 1 : sc <= -2 && tr <= 0 && ht !== 1 ? -1 : 0;
+    if (want && (!pos || pos.dir !== want)) {
+      if (pos) { close(pos, b.c, 'Sinyal berlawanan'); pos = null; }
+      const atr = ind.atr[i] || (b.h - b.l), lo = Math.min(...v.slice(i - 9, i + 1).map(x => x.l)), hi = Math.max(...v.slice(i - 9, i + 1).map(x => x.h));
+      let sl = want > 0 ? Math.min(b.c - atr, lo - 0.2 * atr) : Math.max(b.c + atr, hi + 0.2 * atr);
+      sl = want > 0 ? Math.max(sl, b.c - 2.5 * atr) : Math.min(sl, b.c + 2.5 * atr);
+      pos = { dir: want, t: b.t, entry: b.c, sl, R: Math.abs(b.c - sl), stage: 0, open: 1, realR: 0, tp1: false };
+    }
+  }
+  return { trades: res, from: v[60].t, to: v[v.length - 1].t };
+}
+
+const data = {}, inds = {};
+for (const tf of Object.keys(IV)) { data[tf] = await loadTf(tf); inds[tf] = indicators(data[tf]); console.log(tf, data[tf].length, 'candle'); }
+const TFMS = { M5: 3e5, M15: 9e5, M30: 18e5, H1: 36e5, H4: 144e5, D1: 864e5 };
+const out = { dibuat: new Date().toISOString(), simbol: 'PAXG/USDT (Binance)', catatan: 'Entry di close candle sinyal. TP1 50% + SL ke entry, TP2 30% + SL ke TP1, TP3 sisa. Bila SL dan TP di candle yang sama, SL dianggap kena dulu. Tanpa spread/komisi.', hasil: {} };
+for (const tf of Object.keys(IV)) {
+  const h = HTF[tf] ? { v: data[HTF[tf]], ind: inds[HTF[tf]], ms: TFMS[HTF[tf]] } : null;
+  const { trades, from, to } = backtest(data[tf], inds[tf], h);
+  const n = trades.length, win = trades.filter(t => t.realR > 0.001).length, be = trades.filter(t => Math.abs(t.realR) <= 0.001).length;
+  const tp1 = trades.filter(t => t.tp1).length, fullSL = trades.filter(t => t.why === 'Stop Loss').length, tp3 = trades.filter(t => t.why === 'TP3').length;
+  const gp = trades.filter(t => t.realR > 0).reduce((a, t) => a + t.realR, 0), gl = -trades.filter(t => t.realR < 0).reduce((a, t) => a + t.realR, 0);
+  const totR = trades.reduce((a, t) => a + t.realR, 0);
+  out.hasil[tf] = { dari: new Date(from).toISOString().slice(0, 10), sampai: new Date(to).toISOString().slice(0, 10), sinyal: n,
+    winrate: n ? +(win / n * 100).toFixed(1) : 0, impas: be, kalah: n - win - be, tp1_tercapai: n ? +(tp1 / n * 100).toFixed(1) : 0,
+    tp3_tercapai: n ? +(tp3 / n * 100).toFixed(1) : 0, kena_sl_penuh: n ? +(fullSL / n * 100).toFixed(1) : 0,
+    rata_R: n ? +(totR / n).toFixed(3) : 0, total_R: +totR.toFixed(1), profit_factor: gl ? +(gp / gl).toFixed(2) : null };
+  console.log(tf, out.hasil[tf]);
+}
+writeFileSync('backtest/hasil.json', JSON.stringify(out, null, 2) + '\n');

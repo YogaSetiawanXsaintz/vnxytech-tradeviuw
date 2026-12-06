@@ -1,0 +1,28 @@
+name: Backtest sinyal
+
+on:
+  push:
+    branches: [main]
+    paths: ['backtest/run.mjs', '.github/workflows/backtest.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  backtest:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Jalankan backtest M5–D1
+        run: node backtest/run.mjs
+      - name: Simpan hasil ke repo
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add backtest/hasil.json
+          git commit -m "Hasil backtest sinyal" || echo "tidak ada perubahan"
+          git push
