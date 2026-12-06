@@ -1,5 +1,6 @@
 'use strict';
-/* vnxytech · Analisa XAU/USD — data asli dari Binance (PAXG/USDT) atau Twelve Data (XAU/USD) */
+/* vnxytech · Sinyal XAU/USD — data asli dari Binance (PAXG/USDT) atau Twelve Data (XAU/USD).
+   Sinyal berbasis aturan teknikal, bukan saran investasi. */
 
 const THEMES = {
   blue:   { label: 'Blue',   bg: '#030A1A', panel: '#0A1630', line: '#173062', text: '#E6F1FF', muted: '#8FA8CF', accent: '#2FD4FF', accent2: '#B26BFF', neon: true },
@@ -12,43 +13,33 @@ const THEMES = {
 };
 const TFS = ['M1', 'M5', 'M15', 'M30', 'H1', 'H4', 'D1'];
 const TFMS = { M1: 6e4, M5: 3e5, M15: 9e5, M30: 18e5, H1: 36e5, H4: 144e5, D1: 864e5 };
+const HTF = { M1: 'M15', M5: 'M30', M15: 'H1', M30: 'H4', H1: 'H4', H4: 'D1', D1: null };
 const BN_IV = { M1: '1m', M5: '5m', M15: '15m', M30: '30m', H1: '1h', H4: '4h', D1: '1d' };
 const TD_IV = { M1: '1min', M5: '5min', M15: '15min', M30: '30min', H1: '1h', H4: '4h', D1: '1day' };
 const SOURCES = {
-  binance: { label: 'PAXG/USDT · Binance', short: 'PAXG/USDT', note: 'Token emas (1 PAXG = 1 troy ons emas), gratis tanpa daftar, update tiap 3 detik.', poll: 3000, matrixTtl: 6e4 },
+  binance: { label: 'PAXG/USDT · Binance', short: 'PAXG/USDT', note: 'Token emas (1 PAXG = 1 troy ons emas), gratis tanpa daftar, update tiap 3 detik. Harganya bisa selisih dari XAU/USD broker.', poll: 3000, matrixTtl: 6e4 },
   twelve:  { label: 'XAU/USD · Twelve Data', short: 'XAU/USD', note: 'Harga spot XAU/USD asli. Perlu API key gratis (800 kredit/hari), update tiap 3 menit.', poll: 18e4, matrixTtl: 36e5 }
 };
 const DEF_PER = { ma1: '20', ma2: '50', rsi: '14' };
-const LIMIT = 500;
+const LIMIT = 300;
 
 const ICON = (p, s = 18) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${p}</svg>`;
 const IC = {
-  cursor: '<path d="M5 3l14 8-6 2-2 6z"/>',
-  line: '<path d="M5 19L19 5"/><circle cx="5" cy="19" r="1.5"/><circle cx="19" cy="5" r="1.5"/>',
-  pen: '<path d="M4 20l4-1 11-11-3-3L5 16z"/><path d="M14 6l3 3"/>',
-  rect: '<rect x="4" y="6" width="16" height="12" rx="1"/>',
-  long: '<path d="M4 20h16"/><path d="M12 16V5"/><path d="M7 10l5-5 5 5"/>',
-  short: '<path d="M4 4h16"/><path d="M12 8v11"/><path d="M7 14l5 5 5-5"/>',
-  undo: '<path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 010 12h-3"/>',
-  trash: '<path d="M4 7h16"/><path d="M9 7V4h6v3"/><path d="M6 7l1 13h10l1-13"/>',
-  eye: '<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
   gear: '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/>',
-  plus: '<path d="M12 5v14M5 12h14"/>', minus: '<path d="M5 12h14"/>', end: '<path d="M5 12h12"/><path d="M13 6l6 6-6 6"/><path d="M21 5v14"/>'
+  bell: '<path d="M6 8a6 6 0 0112 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 003.4 0"/>'
 };
-const TOOLS = [['cursor', 'Kursor / geser grafik'], ['line', 'Garis tren'], ['pen', 'Pen gambar bebas'], ['rect', 'Kotak'], ['long', 'Posisi Long'], ['short', 'Posisi Short'], ['undo', 'Urungkan'], ['trash', 'Hapus semua gambar']];
-const HINT = { cursor: 'Geser grafik dengan jari · cubit untuk zoom · ketuk gambar untuk edit', line: 'Tarik untuk menggambar garis', pen: 'Tahan dan gambar bebas', rect: 'Tarik untuk menggambar kotak', long: 'Ketuk grafik untuk pasang posisi Long', short: 'Ketuk grafik untuk pasang posisi Short' };
 
 /* ---------- state ---------- */
-const saved = (() => { try { return JSON.parse(localStorage.getItem('vnxy2') || localStorage.getItem('vnxy') || '{}'); } catch (e) { return {}; } })();
-const S = Object.assign({ theme: 'blue', tf: 'H1', ind: { ma20: true, ma50: true, smc: true, rsi: true }, per: { ...DEF_PER }, src: 'binance', tdKey: '', shapes: [] },
-  saved, { tool: 'cursor', draft: null, sel: null, drag: null, pan: null, showSet: false, update: null, dlState: '' });
+const saved = (() => { try { return JSON.parse(localStorage.getItem('vnxy3') || '{}'); } catch (e) { return {}; } })();
+const old = (() => { try { return JSON.parse(localStorage.getItem('vnxy2') || '{}'); } catch (e) { return {}; } })();
+const S = Object.assign({ theme: old.theme || 'blue', tf: old.tf || 'M15', per: old.per || { ...DEF_PER }, src: old.src || 'binance', tdKey: old.tdKey || '',
+  sigs: {}, hist: [], alerts: [], notif: true },
+  saved, { showSet: false, update: null, dlState: '' });
 if (!THEMES[S.theme]) S.theme = 'blue';
-if (!TFMS[S.tf]) S.tf = 'H1';
+if (!TFMS[S.tf]) S.tf = 'M15';
 if (!SOURCES[S.src]) S.src = 'binance';
-S.shapes = (S.shapes || []).filter(s => s && s.d === 2); // gambar versi lama (posisi layar) dibuang
-const save = () => { try { localStorage.setItem('vnxy2', JSON.stringify({ theme: S.theme, tf: S.tf, ind: S.ind, per: S.per, src: S.src, tdKey: S.tdKey, shapes: S.shapes })); } catch (e) {} };
+const save = () => { try { localStorage.setItem('vnxy3', JSON.stringify({ theme: S.theme, tf: S.tf, per: S.per, src: S.src, tdKey: S.tdKey, sigs: S.sigs, hist: S.hist.slice(0, 30), alerts: S.alerts.slice(0, 40), notif: S.notif })); } catch (e) {} };
 
-const V = { count: 80, off: 0, auto: true, yC: 0, yR: 1 };
 const DATA = {};
 const AND = window.Android || null;
 const VERSION = AND && AND.getVersionName ? AND.getVersionName() : 'web';
@@ -58,27 +49,24 @@ const $ = s => document.querySelector(s);
 const esc = s => String(s).replace(/[<>&"]/g, c => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;' }[c]));
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const fmt = v => v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const pips = d => Math.round(d * 100); // 1 pip XAU/USD = 0,01
+const fpips = d => { const p = pips(d); return (p > 0 ? '+' : '') + p.toLocaleString('id-ID') + ' pips'; };
 const clampInt = (v, a, b, d) => { const x = parseInt(v, 10); return isNaN(x) ? d : clamp(x, a, b); };
 const per = () => ({ ma1: clampInt(S.per.ma1, 2, 200, 20), ma2: clampInt(S.per.ma2, 2, 200, 50), rsi: clampInt(S.per.rsi, 2, 50, 14) });
 const pad2 = n => String(n).padStart(2, '0');
 const BULAN = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
 const HARI = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
-function fmtTime(t, tf) {
-  const d = new Date(t), h = HARI[d.getDay()].slice(0, 3);
-  if (tf === 'D1' || tf === 'H4') return h + ' ' + d.getDate() + ' ' + BULAN[d.getMonth()] + (tf === 'H4' ? ' ' + pad2(d.getHours()) + ':00' : '');
-  return h + ' ' + pad2(d.getHours()) + ':' + pad2(d.getMinutes());
-}
 const fmtDay = d => HARI[d.getDay()] + ', ' + d.getDate() + ' ' + BULAN[d.getMonth()] + ' ' + d.getFullYear();
+const hhmm = t => { const d = new Date(t); return pad2(d.getHours()) + ':' + pad2(d.getMinutes()); };
+const stamp = t => { const d = new Date(t), today = new Date(); return (d.toDateString() === today.toDateString() ? '' : HARI[d.getDay()].slice(0, 3) + ' ' + d.getDate() + ' ' + BULAN[d.getMonth()] + ' ') + hhmm(t); };
 function fmtLeft(ms) {
   if (ms < 0) ms = 0; const s = Math.floor(ms / 1000), h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = s % 60;
   return h ? h + ':' + pad2(m) + ':' + pad2(x) : pad2(m) + ':' + pad2(x);
 }
-function closeTime() { const d = DATA[S.tf]; if (!d || !d.c.length) return null; return d.c[d.c.length - 1].t + TFMS[S.tf]; }
 function tick() {
-  const now = new Date(), ct = closeTime(), left = ct ? fmtLeft(ct - now) : '--:--';
-  const a = document.getElementById('clock'); if (a) a.textContent = fmtDay(now) + ' · ' + pad2(now.getHours()) + ':' + pad2(now.getMinutes()) + ':' + pad2(now.getSeconds());
-  const b = document.getElementById('cdown'); if (b) b.textContent = left;
-  const c = document.getElementById('cdown2'); if (c) c.textContent = left;
+  const now = new Date(), d = DATA[S.tf], ct = d && d.c.length ? d.c[d.c.length - 1].t + TFMS[S.tf] : null;
+  const a = $('#clock'); if (a) a.textContent = fmtDay(now) + ' · ' + pad2(now.getHours()) + ':' + pad2(now.getMinutes()) + ':' + pad2(now.getSeconds());
+  const b = $('#cdown'); if (b) b.textContent = ct ? fmtLeft(ct - now) : '--:--';
 }
 setInterval(tick, 1000);
 
@@ -96,8 +84,7 @@ async function fetchBinance(tf, limit) {
   for (let k = 0; k < BN_HOSTS.length; k++) {
     const h = BN_HOSTS[(bnHost + k) % BN_HOSTS.length];
     try {
-      const txt = await httpGet(`${h}/api/v3/klines?symbol=PAXGUSDT&interval=${BN_IV[tf]}&limit=${limit}`);
-      const j = JSON.parse(txt);
+      const j = JSON.parse(await httpGet(`${h}/api/v3/klines?symbol=PAXGUSDT&interval=${BN_IV[tf]}&limit=${limit}`));
       if (!Array.isArray(j)) throw new Error(j && j.msg ? j.msg : 'Respons tidak dikenal');
       bnHost = (bnHost + k) % BN_HOSTS.length;
       return j.map(r => ({ t: r[0], o: +r[1], h: +r[2], l: +r[3], c: +r[4] }));
@@ -107,8 +94,7 @@ async function fetchBinance(tf, limit) {
 }
 async function fetchTwelve(tf, limit) {
   if (!S.tdKey) throw new Error('Isi API key Twelve Data di Pengaturan');
-  const txt = await httpGet(`https://api.twelvedata.com/time_series?symbol=XAU/USD&interval=${TD_IV[tf]}&outputsize=${limit}&timezone=UTC&order=ASC&apikey=${encodeURIComponent(S.tdKey)}`);
-  const j = JSON.parse(txt);
+  const j = JSON.parse(await httpGet(`https://api.twelvedata.com/time_series?symbol=XAU/USD&interval=${TD_IV[tf]}&outputsize=${limit}&timezone=UTC&order=ASC&apikey=${encodeURIComponent(S.tdKey)}`));
   if (j.status === 'error' || !j.values) throw new Error(j.message || 'Twelve Data menolak permintaan');
   return j.values.map(v => ({ t: Date.parse(v.datetime.length <= 10 ? v.datetime + 'T00:00:00Z' : v.datetime.replace(' ', 'T') + 'Z'), o: +v.open, h: +v.high, l: +v.low, c: +v.close }))
     .filter(x => !isNaN(x.t)).sort((a, b) => a.t - b.t);
@@ -119,13 +105,13 @@ async function load(tf, small) {
   const d = DATA[tf] || (DATA[tf] = { c: [], ver: 0, err: null, at: 0, src: S.src });
   const src = S.src;
   try {
-    const useSmall = small && d.c.length > 50 && d.src === src;
+    const useSmall = small && d.c.length > 60 && d.src === src;
     const rows = await fetchCandles(tf, useSmall ? 3 : LIMIT);
     if (src !== S.src) return;
     if (useSmall) {
       rows.forEach(r => { const L = d.c.length; let j = L - 1; while (j >= 0 && d.c[j].t > r.t) j--;
         if (j >= 0 && d.c[j].t === r.t) d.c[j] = r; else if (j === L - 1) d.c.push(r); });
-      if (d.c.length > LIMIT + 200) d.c.splice(0, d.c.length - LIMIT);
+      if (d.c.length > LIMIT + 100) d.c.splice(0, d.c.length - LIMIT);
     } else d.c = rows;
     d.src = src; d.err = null; d.at = Date.now(); d.ver++;
   } catch (e) { d.err = e.message || String(e); d.ver++; }
@@ -134,23 +120,22 @@ async function load(tf, small) {
 let pollT = null, matrixBusy = false;
 function schedule() {
   clearTimeout(pollT);
-  if (document.hidden) return;
-  pollT = setTimeout(async () => { await load(S.tf, true); refreshMatrix(); schedule(); }, SOURCES[S.src].poll);
+  pollT = setTimeout(async () => { await load(S.tf, true); const h = HTF[S.tf]; if (h && S.src === 'binance') await load(h, true); refreshMatrix(); schedule(); }, SOURCES[S.src].poll);
 }
 async function refreshMatrix() {
   if (matrixBusy) return; matrixBusy = true;
   try { for (const tf of TFS) { const d = DATA[tf]; if (tf !== S.tf && (!d || d.src !== S.src || Date.now() - d.at > SOURCES[S.src].matrixTtl)) await load(tf, false); } }
   finally { matrixBusy = false; }
 }
-function restartData() { Object.keys(DATA).forEach(k => delete DATA[k]); V.off = 0; V.auto = true; render(); load(S.tf, false).then(() => { refreshMatrix(); schedule(); }); }
-document.addEventListener('visibilitychange', () => { if (!document.hidden) { load(S.tf, true); schedule(); } else clearTimeout(pollT); });
+function restartData() { Object.keys(DATA).forEach(k => delete DATA[k]); render(); startData(); }
+async function startData() { await load(S.tf, false); const h = HTF[S.tf]; if (h) await load(h, false); refreshMatrix(); schedule(); }
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { load(S.tf, true); schedule(); } });
 
-let renderPending = false;
-const busy = () => !!(S.drag || S.draft || S.pan || pinch);
 const typing = () => { const a = document.activeElement; return a && a.tagName === 'INPUT'; };
+let renderPending = false;
 function onData(tf) {
-  if (busy()) { renderPending = true; return; }
-  if (typing()) { if (tf === S.tf) { renderChart(); renderDraw(); } return; }
+  if (tf === S.tf || tf === HTF[S.tf]) evaluate();
+  if (typing()) { renderPending = true; return; }
   render();
 }
 
@@ -166,6 +151,8 @@ function rsiA(c, k) {
   }
   return o;
 }
+function atrA(v, k) { const o = new Array(v.length).fill(null); let a = null;
+  for (let i = 1; i < v.length; i++) { const tr = Math.max(v[i].h - v[i].l, Math.abs(v[i].h - v[i - 1].c), Math.abs(v[i].l - v[i - 1].c)); a = a == null ? tr : (a * (k - 1) + tr) / k; if (i >= k) o[i] = a; } return o; }
 function smcEvents(v) {
   const K = 3; let sH = null, sL = null, dir = 0; const ev = [];
   const isH = i => { for (let j = i - K; j <= i + K; j++) if (v[j].h > v[i].h) return false; return true; };
@@ -173,43 +160,132 @@ function smcEvents(v) {
   for (let i = 0; i < v.length; i++) {
     const s0 = i - K;
     if (s0 >= K) { if (isH(s0)) sH = { i: s0, p: v[s0].h, used: false }; if (isL(s0)) sL = { i: s0, p: v[s0].l, used: false }; }
-    if (sH && !sH.used && v[i].c > sH.p) { ev.push({ t: dir === 1 ? 'BOS' : 'CHoCH', d: 1, a: sH.i, b: i, p: sH.p }); sH.used = true; dir = 1; }
-    if (sL && !sL.used && v[i].c < sL.p) { ev.push({ t: dir === -1 ? 'BOS' : 'CHoCH', d: -1, a: sL.i, b: i, p: sL.p }); sL.used = true; dir = -1; }
+    if (sH && !sH.used && v[i].c > sH.p) { ev.push({ t: dir === 1 ? 'BOS' : 'CHoCH', d: 1, b: i, p: sH.p }); sH.used = true; dir = 1; }
+    if (sL && !sL.used && v[i].c < sL.p) { ev.push({ t: dir === -1 ? 'BOS' : 'CHoCH', d: -1, b: i, p: sL.p }); sL.used = true; dir = -1; }
   }
   return ev;
 }
+/* Analisa pada candle yang SUDAH TUTUP (tanpa candle berjalan) supaya sinyal tidak berubah-ubah. */
 function analyse(all, P, name) {
-  const c = all.map(x => x.c), n = c.length, last = c[n - 1];
-  const m1 = smaA(c, P.ma1), m2 = smaA(c, P.ma2), r = rsiA(c, P.rsi), bbmA = smaA(c, 20), bbm = bbmA[n - 1];
-  const w = c.slice(-20), sd = Math.sqrt(w.reduce((a, b) => a + (b - bbm) ** 2, 0) / 20) || 1e-9, bpos = (last - (bbm - 2 * sd)) / (4 * sd) * 100;
-  const e12 = ema(c, 12), e26 = ema(c, 26), macd = c.map((_, i) => e12[i] - e26[i]), hist = macd[n - 1] - ema(macd, 9)[n - 1];
-  const M1 = m1[n - 1], M2 = m2[n - 1], R = r[n - 1];
-  const sigs = [
-    M1 == null || M2 == null ? 'Netral' : last > M1 && M1 > M2 ? 'Beli' : last < M1 && M1 < M2 ? 'Jual' : 'Netral',
-    R == null ? 'Netral' : R < 30 ? 'Beli' : R > 70 ? 'Jual' : 'Netral',
-    bpos < 10 ? 'Beli' : bpos > 90 ? 'Jual' : 'Netral',
-    hist > 0 ? 'Beli' : 'Jual'];
-  const score = sigs.reduce((a, x) => a + (x === 'Beli' ? 1 : x === 'Jual' ? -1 : 0), 0);
-  return { name, all, c, n, m1, m2, r, last, M1, M2, R, bpos, hist, sigs, score, verdict: score >= 2 ? 'Beli' : score <= -2 ? 'Jual' : 'Netral', smc: smcEvents(all) };
+  const v = all.slice(0, -1), c = v.map(x => x.c), n = c.length, i = n - 1, close = c[i];
+  const m1 = smaA(c, P.ma1)[i], m2 = smaA(c, P.ma2)[i], r = rsiA(c, P.rsi)[i], atr = atrA(v, 14)[i] || (v[i].h - v[i].l);
+  const bbm = smaA(c, 20)[i], w = c.slice(-20), sd = Math.sqrt(w.reduce((a, b) => a + (b - bbm) ** 2, 0) / 20) || 1e-9, bpos = (close - (bbm - 2 * sd)) / (4 * sd) * 100;
+  const e12 = ema(c, 12), e26 = ema(c, 26), macd = c.map((_, k) => e12[k] - e26[k]), sig = ema(macd, 9), hist = macd[i] - sig[i];
+  const smc = smcEvents(v), lastEv = smc[smc.length - 1], recentEv = lastEv && lastEv.b >= i - 20 ? lastEv : null;
+  const trend = m1 == null || m2 == null ? 0 : close > m1 && m1 > m2 ? 1 : close < m1 && m1 < m2 ? -1 : 0;
+  const parts = [
+    { k: 'trend', label: `Tren MA ${P.ma1}/${P.ma2}`, v: trend, info: m1 == null ? 'data kurang' : `close ${trend > 0 ? '>' : trend < 0 ? '<' : '~'} MA ${P.ma1} ${m1 > m2 ? '>' : '<'} MA ${P.ma2}` },
+    { k: 'macd', label: 'Momentum MACD', v: hist > 0 ? 1 : -1, info: 'histogram ' + (hist > 0 ? 'positif' : 'negatif') },
+    { k: 'rsi', label: `RSI ${P.rsi}`, v: r == null ? 0 : r > 70 || r < 30 ? 0 : r >= 50 ? 1 : -1, info: r == null ? '—' : r.toFixed(1) + (r > 70 ? ' jenuh beli' : r < 30 ? ' jenuh jual' : '') },
+    { k: 'smc', label: 'Struktur (CHoCH/BOS)', v: recentEv ? recentEv.d : 0, info: recentEv ? recentEv.t + (recentEv.d > 0 ? ' naik' : ' turun') : 'belum ada' }
+  ];
+  const score = parts.reduce((a, p) => a + p.v, 0);
+  const verdict = score >= 2 ? 'Beli' : score <= -2 ? 'Jual' : 'Netral';
+  const lows = v.slice(-10).map(x => x.l), highs = v.slice(-10).map(x => x.h);
+  return { name, all, v, n, closeT: v[i].t, close, live: all[all.length - 1], m1, m2, r, atr, bpos, hist, trend, parts, score, verdict, smc, lastEv,
+    swingLo: Math.min(...lows), swingHi: Math.max(...highs) };
 }
 function getA(tf) {
-  const d = DATA[tf]; if (!d || d.c.length < 30) return null;
+  const d = DATA[tf]; if (!d || d.c.length < 60) return null;
   const P = per(), key = d.ver + '|' + P.ma1 + '|' + P.ma2 + '|' + P.rsi;
   if (d.akey !== key) { d.A = analyse(d.c, P, tf); d.akey = key; }
   return d.A;
 }
 
+/* ---------- mesin sinyal & pemantau posisi ---------- */
+const sigKey = () => S.src + ':' + S.tf;
+function pushAlert(level, title, text, notify) {
+  S.alerts.unshift({ t: Date.now(), level, title, text, tf: S.tf }); S.alerts = S.alerts.slice(0, 40);
+  toast(title);
+  if (notify && S.notif && AND && AND.notifyUser) { try { AND.notifyUser(title, text); } catch (e) {} }
+  else if (notify && navigator.vibrate) { try { navigator.vibrate(200); } catch (e) {} }
+}
+function makeSignal(A, dir, H) {
+  const p = A.live.c, atr = A.atr;
+  let sl = dir > 0 ? Math.min(p - atr, A.swingLo - 0.2 * atr) : Math.max(p + atr, A.swingHi + 0.2 * atr);
+  sl = dir > 0 ? Math.max(sl, p - 2.5 * atr) : Math.min(sl, p + 2.5 * atr);
+  const R = Math.abs(p - sl);
+  return { id: Date.now(), dir, tf: S.tf, src: S.src, t: Date.now(), closeT: A.closeT, entry: p, sl, R,
+    tp1: p + dir * R, tp2: p + dir * 2 * R, tp3: p + dir * 3 * R, score: A.score, htf: H ? H.trend : 0,
+    status: 'aktif', stage: 0, flags: {}, advice: 'Tahan posisi. Pasang SL dan TP sesuai saran.', best: p };
+}
+function closeSignal(s, price, reason) {
+  s.status = 'selesai'; s.exit = price; s.exitT = Date.now(); s.reason = reason;
+  S.hist.unshift({ dir: s.dir, tf: s.tf, entry: s.entry, exit: price, t: s.t, exitT: s.exitT, reason, pips: pips((price - s.entry) * s.dir) });
+  S.hist = S.hist.slice(0, 30);
+}
+function evaluate() {
+  const A = getA(S.tf); if (!A) return;
+  const H = HTF[S.tf] ? getA(HTF[S.tf]) : null;
+  const key = sigKey(), price = A.live.c, live = A.live;
+  let s = S.sigs[key];
+  // 1) pantau posisi aktif di setiap update harga
+  if (s && s.status === 'aktif') {
+    const d = s.dir, prog = (price - s.entry) * d, R = s.R, f = s.flags, nm = d > 0 ? 'BUY' : 'SELL';
+    s.best = d > 0 ? Math.max(s.best, price) : Math.min(s.best, price);
+    if ((price - s.sl) * d <= 0) {
+      if (s.stage >= 1) {
+        pushAlert('good', `Posisi ${nm} ${s.tf} ditutup di SL yang sudah digeser`, `Harga ${fmt(price)} kembali ke SL ${fmt(s.sl)}. ${s.stage >= 2 ? 'Profit TP1 terkunci' : 'Sisa posisi impas (break even)'}; profit sebagian sudah diambil.`, true);
+        closeSignal(s, s.sl, s.stage >= 2 ? 'SL di TP1' : 'Break even');
+      } else {
+        pushAlert('bad', `CUT LOSS · ${nm} ${s.tf} kena Stop Loss`, `Harga ${fmt(price)} menyentuh SL ${fmt(s.sl)} (${fpips(s.sl - s.entry)} dari entry). Tutup posisi.`, true);
+        closeSignal(s, s.sl, 'Stop Loss');
+      }
+    } else if (prog >= 3 * R) {
+      pushAlert('good', `TP3 tercapai · ${nm} ${s.tf}`, `Harga ${fmt(price)}. Target penuh tercapai (${fpips(3 * R)}). Tutup semua posisi.`, true);
+      closeSignal(s, s.tp3, 'TP3');
+    } else {
+      if (prog >= 2 * R && s.stage < 2) { s.stage = 2; s.sl = s.tp1; s.advice = `Cut profit lagi 30% di TP2 dan geser SL ke TP1 (${fmt(s.tp1)}).`;
+        pushAlert('good', `TP2 tercapai · ${nm} ${s.tf}`, `Harga ${fmt(price)}. ${s.advice}`, true); }
+      else if (prog >= R && s.stage < 1) { s.stage = 1; s.sl = s.entry; s.advice = `Cut profit 50% di TP1 dan geser SL ke harga entry (${fmt(s.entry)}) supaya aman.`;
+        pushAlert('good', `TP1 tercapai · ${nm} ${s.tf}`, `Harga ${fmt(price)}. ${s.advice}`, true); }
+      // peringatan sebelum sinyal baru muncul
+      if (s.stage === 0 && prog <= -0.5 * R && !f.half) { f.half = 1; s.advice = 'Harga berbalik melawan posisi. Pertimbangkan cut loss lebih awal atau kurangi lot.';
+        pushAlert('warn', `Waspada · ${nm} ${s.tf} melawan arah`, `Harga ${fmt(price)} sudah ${fpips(prog)} dari entry, separuh jalan ke SL. ${s.advice}`, true); }
+      const moveAgainst = d > 0 ? live.o - price : price - live.o;
+      if (moveAgainst > 1.5 * A.atr && f.spike !== live.t) { f.spike = live.t;
+        const inProfit = prog > 0;
+        s.advice = inProfit ? 'Harga bergerak tiba-tiba melawan posisi. Amankan profit sekarang (cut profit) atau geser SL ke entry.' : 'Harga bergerak tiba-tiba melawan posisi. Pertimbangkan cut loss sebelum menyentuh SL.';
+        pushAlert(inProfit ? 'warn' : 'bad', `Harga bergerak tiba-tiba · ${nm} ${s.tf}`, `Candle berjalan sudah ${fpips(-moveAgainst)} melawan posisi (lebih dari 1,5× ATR). ${s.advice}`, true); }
+      if (A.closeT !== f.lastClose) {
+        f.lastClose = A.closeT;
+        const ev = A.lastEv;
+        if (ev && ev.b >= A.n - 2 && ev.d === -d && ev.t === 'CHoCH' && !f['choch' + ev.b]) { f['choch' + ev.b] = 1;
+          s.advice = prog > 0 ? 'Struktur pasar berbalik. Cut profit sekarang.' : 'Struktur pasar berbalik. Cut loss sekarang sebelum menyentuh SL.';
+          pushAlert(prog > 0 ? 'warn' : 'bad', `CHoCH ${ev.d > 0 ? 'naik' : 'turun'} · ${nm} ${s.tf}`, `${s.advice} Harga ${fmt(price)} (${fpips(prog)}).`, true); }
+        else if (A.score * d <= -1 && !f['weak' + A.closeT]) { f['weak' + A.closeT] = 1;
+          s.advice = prog > 0 ? 'Momentum melemah. Pertimbangkan cut profit sebagian.' : 'Momentum berbalik. Pertimbangkan cut loss.';
+          pushAlert('warn', `Momentum melemah · ${nm} ${s.tf}`, `Skor indikator ${A.score > 0 ? '+' : ''}${A.score}. ${s.advice}`, true); }
+      }
+    }
+  }
+  // 2) sinyal baru hanya dinilai sekali tiap candle tutup
+  const evalKey = 'eval:' + key;
+  if (S.sigs[evalKey] === A.closeT) { save(); return; }
+  S.sigs[evalKey] = A.closeT;
+  const htfOk = dir => !H || H.trend !== -dir;
+  const want = A.score >= 2 && A.trend >= 0 && htfOk(1) ? 1 : A.score <= -2 && A.trend <= 0 && htfOk(-1) ? -1 : 0;
+  s = S.sigs[key];
+  if (want) {
+    if (s && s.status === 'aktif' && s.dir === want) { save(); return; }
+    if (s && s.status === 'aktif' && s.dir === -want) {
+      pushAlert('warn', `Sinyal berlawanan · tutup ${s.dir > 0 ? 'BUY' : 'SELL'} ${s.tf}`, `Muncul sinyal ${want > 0 ? 'BUY' : 'SELL'}. Tutup posisi lama di ${fmt(price)} (${fpips((price - s.entry) * s.dir)}).`, true);
+      closeSignal(s, price, 'Sinyal berlawanan');
+    }
+    const ns = makeSignal(A, want, H); S.sigs[key] = ns;
+    pushAlert('info', `Sinyal baru ${want > 0 ? 'BUY' : 'SELL'} · ${S.tf}`, `Entry ${fmt(ns.entry)} · SL ${fmt(ns.sl)} (${fpips(ns.sl - ns.entry)}) · TP1 ${fmt(ns.tp1)} · TP2 ${fmt(ns.tp2)} · TP3 ${fmt(ns.tp3)}`, true);
+  }
+  save();
+}
+
 /* ---------- tema ---------- */
 let C = null;
-function colors() {
-  const th = THEMES[S.theme], light = S.theme === 'white';
-  return { th, light, UP: light ? '#0B8457' : '#34D399', DN: light ? '#C62848' : '#FF5C7A', NEU: th.muted, COLS: [th.accent, th.accent2, light ? '#0B8457' : '#34D399', light ? '#C62848' : '#FF5C7A'] };
-}
 function applyTheme() {
-  C = colors();
-  const { th, light } = C, r = document.documentElement.style;
+  const th = THEMES[S.theme], light = S.theme === 'white';
+  C = { th, light, UP: light ? '#0B8457' : '#34D399', DN: light ? '#C62848' : '#FF5C7A', WARN: light ? '#B26A00' : '#FFC83D', NEU: th.muted };
+  const r = document.documentElement.style;
   const vars = { bg: th.bg, panel: th.panel, line: th.line, text: th.text, muted: th.muted, acc: th.accent, acc2: th.accent2,
-    accA: th.accent + '26', accB: th.accent + '77', accC: th.accent + '14', sunk: light ? '#F3F5FA' : th.bg, up: C.UP, dn: C.DN,
+    accA: th.accent + '26', accB: th.accent + '77', accC: th.accent + '14', sunk: light ? '#F3F5FA' : th.bg, up: C.UP, dn: C.DN, warn: C.WARN,
     onAcc: light ? '#FFFFFF' : (S.theme === 'dark' ? '#0A0A0C' : th.bg) };
   Object.keys(vars).forEach(k => r.setProperty('--' + k, vars[k]));
   document.documentElement.classList.toggle('neon', th.neon);
@@ -217,66 +293,76 @@ function applyTheme() {
   if (AND && AND.setBarColor) try { AND.setBarColor(th.bg, light); } catch (e) {}
 }
 
-/* ---------- render utama ---------- */
+/* ---------- tampilan ---------- */
 const badge = (lab, big) => { const c = lab === 'Beli' ? C.UP : lab === 'Jual' ? C.DN : C.NEU; return `<span class="bdg" style="color:${c};border-color:${c}${big ? ';font-size:13px' : ''}">${lab}</span>`; };
-const tag = (t, c) => `<span class="tag" style="color:${c};border-color:${c}">${t}</span>`;
+const LV = () => ({ good: C.UP, bad: C.DN, warn: C.WARN, info: C.th.accent });
+
+function signalCard(A) {
+  const s = S.sigs[sigKey()], { UP, DN, NEU, th } = C;
+  if (!A) return `<section class="panel sigcard"><div class="muted">Menunggu data ${S.tf}…</div></section>`;
+  if (!s || s.status !== 'aktif') {
+    const last = s && s.status === 'selesai' ? `<p class="note">Sinyal terakhir (${s.dir > 0 ? 'BUY' : 'SELL'}) selesai: ${esc(s.reason)} di ${fmt(s.exit)} (${fpips((s.exit - s.entry) * s.dir)}).</p>` : '';
+    return `<section class="panel sigcard"><div class="muted s12">SINYAL ${S.tf} · ${SOURCES[S.src].short}</div>
+      <div class="sig" style="color:${NEU}">TUNGGU</div>
+      <p class="note">Belum ada setup yang memenuhi syarat. Sinyal baru dinilai setiap candle ${S.tf} tutup (skor sekarang ${A.score > 0 ? '+' : ''}${A.score} dari ±4, perlu ±2, tren searah, dan tidak melawan ${HTF[S.tf] || 'TF besar'}).</p>${last}</section>`;
+  }
+  const d = s.dir, col = d > 0 ? UP : DN, price = A.live.c, prog = (price - s.entry) * d;
+  const sl0 = s.entry - d * s.R, lo = Math.min(sl0, s.tp3), hi = Math.max(sl0, s.tp3), pos = clamp((price - lo) / (hi - lo) * 100, 0, 100), mark = v => (v - lo) / (hi - lo) * 100;
+  const row = (lab, v, c, done) => `<div class="lvl ${done ? 'done' : ''}"><span style="color:${c}">${lab}${done ? ' ✓' : ''}</span><span class="mono">${fmt(v)}</span><span class="mono muted">${fpips(v - s.entry)}</span></div>`;
+  const lv = d > 0 ? [['Take Profit 3', s.tp3, 3], ['Take Profit 2', s.tp2, 2], ['Take Profit 1', s.tp1, 1]] : [['Take Profit 1', s.tp1, 1], ['Take Profit 2', s.tp2, 2], ['Take Profit 3', s.tp3, 3]];
+  const tpRows = lv.map(([l, v, k]) => row(l, v, UP, s.stage >= k)).join(''), slRow = row(s.stage >= 2 ? 'Stop Loss (di TP1)' : s.stage >= 1 ? 'Stop Loss (di entry)' : 'Stop Loss', s.sl, s.stage >= 1 ? UP : DN, false);
+  const entryRow = `<div class="lvl ent"><span>Entry</span><span class="mono">${fmt(s.entry)}</span><span class="mono muted">R:R 1:3</span></div>`;
+  return `<section class="panel sigcard" style="border-color:${col}">
+    <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px">
+      <div><div class="muted s12">SINYAL AKTIF · ${s.tf} · ${stamp(s.t)}</div>
+      <div class="sig" style="color:${col}${th.neon ? ';text-shadow:0 0 14px ' + col : ''}">${d > 0 ? 'BUY' : 'SELL'}</div></div>
+      <div style="text-align:right"><div class="muted s12">Floating</div><div class="mono" style="font-size:18px;font-weight:600;color:${prog >= 0 ? UP : DN}">${fpips(prog)}</div><div class="muted s11">${(prog / s.R).toFixed(2)} R</div></div>
+    </div>
+    <div class="advice" style="border-color:${prog >= 0 ? UP : C.WARN}"><b>Saran sekarang:</b> ${esc(s.advice)}</div>
+    <div class="lvls">${d > 0 ? tpRows + entryRow + slRow : slRow + entryRow + tpRows}</div>
+    <div class="bar" aria-hidden="true"><div class="zone" style="left:${Math.min(mark(sl0), mark(s.entry))}%;width:${Math.abs(mark(s.entry) - mark(sl0))}%;background:${DN}55"></div>
+      <div class="zone" style="left:${Math.min(mark(s.entry), mark(s.tp3))}%;width:${Math.abs(mark(s.tp3) - mark(s.entry))}%;background:${UP}55"></div>
+      <div class="now" style="left:${pos}%"></div></div>
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:10px;flex-wrap:wrap">
+      <span class="muted s12">Harga sekarang <b class="mono" style="color:${th.text}">${fmt(price)}</b> · risiko 1R = ${fpips(s.R).replace('+', '')}</span>
+      <button type="button" class="btn" data-act="closeSig">Tutup sinyal manual</button></div>
+  </section>`;
+}
 
 function render() {
   renderPending = false;
   applyTheme();
-  const { th, UP, DN, NEU } = C, glowOn = th.neon, P = per(), L1 = 'MA ' + P.ma1, L2 = 'MA ' + P.ma2, LR = 'RSI ' + P.rsi;
-  const A = getA(S.tf), d = DATA[S.tf], src = SOURCES[S.src];
+  const { th, UP, DN, NEU } = C, src = SOURCES[S.src];
+  const A = getA(S.tf), d = DATA[S.tf];
   const status = d && d.err ? `<span style="color:${DN}">● ${esc(d.err)}</span>` : d && d.at ? `<span style="color:${UP}">●</span> Live · ${new Date(d.at).toLocaleTimeString('id-ID')}` : 'Memuat data…';
+  const live = d && d.c.length ? d.c[d.c.length - 1] : null, prev = d && d.c.length > 25 ? d.c[d.c.length - 25].c : null;
+  const ch = live && prev ? live.c - prev : 0;
+  const lv = LV();
 
-  let priceHtml = '<span class="price mono">—</span>', side = '<section class="panel"><div class="muted">Menunggu data…</div></section>', matrix = '', pivotsHtml = '';
-  if (A) {
-    const n = A.n, last = A.last, prev = A.c[Math.max(0, n - 25)], ch = last - prev;
-    const atr = A.all.slice(-14).reduce((a, x) => a + (x.h - x.l), 0) / 14;
-    const w24 = A.all.slice(-24), H = Math.max(...w24.map(x => x.h)), L = Math.min(...w24.map(x => x.l)), PV = (H + L + last) / 3;
-    const trend = A.sigs[0].toUpperCase(), tCol = trend === 'BELI' ? UP : trend === 'JUAL' ? DN : NEU;
-    priceHtml = `<span class="price mono">${fmt(last)}</span><span class="mono" style="font-size:14px;color:${ch >= 0 ? UP : DN}">${(ch >= 0 ? '+' : '') + fmt(ch)} (${(ch / prev * 100).toFixed(2)}%)</span><span class="muted s11">vs 24 candle lalu</span>`;
-    const ma = (v, nm) => v == null ? [nm, '—', tag('Data kurang', NEU)] : [nm, fmt(v), last > v ? tag('Harga di atas', UP) : tag('Harga di bawah', DN)];
-    const inds = [ma(A.M1, L1), ma(A.M2, L2),
-      [LR, A.R == null ? '—' : A.R.toFixed(1), A.R == null ? tag('Data kurang', NEU) : A.R > 70 ? tag('Jenuh beli', DN) : A.R < 30 ? tag('Jenuh jual', UP) : tag('Normal', NEU)],
-      ['ATR 14', fmt(atr), tag('Volatilitas', NEU)], ['High 24', fmt(H), tag('Tertinggi', NEU)], ['Low 24', fmt(L), tag('Terendah', NEU)]]
-      .map(([nm, v, t]) => `<div class="li"><span class="muted">${nm}</span><span style="display:flex;gap:8px;align-items:center"><span class="mono">${v}</span>${t}</span></div>`).join('');
-    side = `<section class="panel"><div class="muted s12">RINGKASAN SINYAL · ${S.tf}</div>
-      <div class="sig" style="color:${tCol}${glowOn ? ';text-shadow:0 0 14px ' + tCol : ''}">${trend}</div>
-      <p class="note">Harga ${A.M1 != null && last > A.M1 ? 'di atas' : 'di bawah'} ${L1}, ${L1} ${A.M1 > A.M2 ? 'di atas' : 'di bawah'} ${L2}, ${LR} ${A.R == null ? '—' : A.R.toFixed(1)}. Bukan saran investasi.</p></section>
-      <section class="panel"><h2 style="margin-bottom:8px">Indikator</h2>${inds}</section>`;
-    pivotsHtml = `<section class="panel"><h2>Level pivot (${S.tf}, 24 candle terakhir)</h2><div class="piv">${[['S2', PV - (H - L), UP], ['S1', 2 * PV - H, UP], ['Pivot', PV, th.text], ['R1', 2 * PV - L, DN], ['R2', PV + (H - L), DN]]
-      .map(([nm, v, c]) => `<div class="cell"><div class="muted s12">${nm}</div><div class="mono" style="font-size:15px;font-weight:600;color:${c};margin-top:4px">${fmt(v)}</div></div>`).join('')}</div></section>`;
-  }
+  const parts = A ? A.parts.map(p => { const c = p.v > 0 ? UP : p.v < 0 ? DN : NEU, sym = p.v > 0 ? '▲' : p.v < 0 ? '▼' : '•';
+    return `<div class="li"><span>${p.label}<div class="muted s11">${esc(p.info)}</div></span><span style="color:${c};font-weight:700;white-space:nowrap">${sym} ${p.v > 0 ? 'Naik' : p.v < 0 ? 'Turun' : 'Netral'}</span></div>`; }).join('') : '<div class="muted s12">Memuat…</div>';
+  const H = HTF[S.tf] ? getA(HTF[S.tf]) : null;
+  const htfRow = HTF[S.tf] ? `<div class="li"><span>Konfirmasi ${HTF[S.tf]}<div class="muted s11">tren timeframe lebih tinggi</div></span><span style="color:${H ? (H.trend > 0 ? UP : H.trend < 0 ? DN : NEU) : NEU};font-weight:700;white-space:nowrap">${H ? (H.trend > 0 ? '▲ Naik' : H.trend < 0 ? '▼ Turun' : '• Netral') : 'memuat…'}</span></div>` : '';
+
   const mtf = TFS.map(tf => getA(tf));
-  const ready = mtf.filter(Boolean), total = ready.reduce((a, x) => a + x.score, 0), totalLabel = total >= 5 ? 'Beli' : total <= -5 ? 'Jual' : 'Netral';
-  const rowsDef = [['Tren ' + L1 + '/' + P.ma2, 'Harga vs ' + L1 + ' vs ' + L2, x => x.M1 == null ? '—' : fmt(x.M1)], [LR, '&lt;30 beli · &gt;70 jual', x => x.R == null ? '—' : x.R.toFixed(1)],
-    ['Bollinger (20, 2)', 'Posisi harga di pita', x => x.bpos.toFixed(0) + '%'], ['MACD (12, 26, 9)', 'Histogram positif/negatif', x => x.hist.toFixed(2)]];
+  const ready = mtf.filter(Boolean), total = ready.reduce((a, x) => a + x.score, 0), totalLabel = total >= 6 ? 'Beli' : total <= -6 ? 'Jual' : 'Netral';
   const cellOf = (x, f) => x ? f(x) : '<span class="muted s12">memuat…</span>';
-  const rows = rowsDef.map(([nm, rule, f], k) => `<tr><td><div style="font-weight:600">${nm}</div><div class="muted s12">${rule}</div></td>${mtf.map(x => `<td>${cellOf(x, a => badge(a.sigs[k]) + `<div class="muted s11" style="margin-top:4px">${f(a)}</div>`)}</td>`).join('')}</tr>`).join('')
-    + `<tr><td><div style="font-weight:600">Kesimpulan</div><div class="muted s12">Skor dari 4 indikator</div></td>${mtf.map(x => `<td>${cellOf(x, a => badge(a.verdict, true) + `<div class="muted s11" style="margin-top:4px">Skor ${a.score > 0 ? '+' : ''}${a.score}</div>`)}</td>`).join('')}</tr>`;
-  const alerts = [];
-  ready.forEach(x => {
-    if (x.R > 70) alerts.push(['RSI di atas 70 (' + x.R.toFixed(1) + ')', x.name, DN]);
-    if (x.R != null && x.R < 30) alerts.push(['RSI di bawah 30 (' + x.R.toFixed(1) + ')', x.name, UP]);
-    if (x.bpos > 90) alerts.push(['Harga menyentuh pita atas Bollinger', x.name, DN]);
-    if (x.bpos < 10) alerts.push(['Harga menyentuh pita bawah Bollinger', x.name, UP]);
-    const ev = x.smc[x.smc.length - 1]; if (ev && ev.b >= x.n - 3) alerts.push([ev.t + (ev.d > 0 ? ' naik' : ' turun') + ' baru terbentuk', x.name, ev.d > 0 ? UP : DN]);
-  });
-  ready.forEach(x => alerts.push(['Kesimpulan ' + x.verdict.toLowerCase(), x.name, x.verdict === 'Beli' ? UP : x.verdict === 'Jual' ? DN : NEU]));
-  matrix = `<div class="row">
-  <section class="grow panel">
-    <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px"><h2>Tabel sinyal multi-timeframe</h2>
-      <span style="display:flex;align-items:center;gap:8px"><span class="muted s12">Skor gabungan</span>${badge(totalLabel)}<span class="mono" style="font-size:13px">${total > 0 ? '+' : ''}${total} / ${ready.length * 4}</span></span></div>
-    <div class="tbl"><table><thead><tr><th>Indikator</th>${TFS.map(tf => `<th>${tf}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table></div>
-  </section>
-  <aside class="side panel" style="gap:0"><h2 style="margin-bottom:8px">Peringatan aktif</h2>
-    ${alerts.slice(0, 7).map(([t, f, c]) => `<div class="li" style="justify-content:flex-start"><span class="dot" style="background:${c};margin-top:4px;align-self:flex-start${glowOn ? ';box-shadow:0 0 6px ' + c : ''}"></span><div><div style="font-size:14px">${t}</div><div class="muted s12">Timeframe ${f}</div></div></div>`).join('') || '<div class="muted s12">Memuat…</div>'}
-  </aside></div>`;
+  const rows = ['Tren MA', 'MACD', 'RSI', 'Struktur'].map((nm, k) => `<tr><td style="font-weight:600">${nm}</td>${mtf.map(x => `<td>${cellOf(x, a => { const v = a.parts[k].v; return badge(v > 0 ? 'Beli' : v < 0 ? 'Jual' : 'Netral'); })}</td>`).join('')}</tr>`).join('')
+    + `<tr><td style="font-weight:600">Kesimpulan</td>${mtf.map(x => `<td>${cellOf(x, a => badge(a.verdict, true) + `<div class="muted s11" style="margin-top:4px">Skor ${a.score > 0 ? '+' : ''}${a.score}</div>`)}</td>`).join('')}</tr>`;
 
-  const anyOn = S.ind.ma20 || S.ind.ma50 || S.ind.smc || S.ind.rsi;
-  const indBtns = [['ma20', L1, th.accent, '50%'], ['ma50', L2, th.accent2, '50%'], ['smc', 'CHoCH / BOS', UP, '2px'], ['rsi', LR, th.accent, '2px']]
-    .map(([k, lab, c, rad]) => `<button type="button" class="chip ${S.ind[k] ? 'on' : 'off'}" data-act="ind" data-k="${k}" aria-pressed="${S.ind[k]}"><span class="dot" style="border-radius:${rad};background:${S.ind[k] ? c : 'transparent'};border:1px solid ${c}"></span>${lab}</button>`).join('');
-  const setPanel = S.showSet ? `<div class="setp">
+  const alerts = S.alerts.slice(0, 15).map(a => `<div class="li" style="justify-content:flex-start;align-items:flex-start"><span class="dot" style="background:${lv[a.level]};margin-top:5px${th.neon ? ';box-shadow:0 0 6px ' + lv[a.level] : ''}"></span>
+    <div style="flex:1;min-width:0"><div style="font-size:14px;font-weight:600">${esc(a.title)}</div><div class="muted s12" style="margin-top:2px">${esc(a.text)}</div></div><span class="muted s11" style="white-space:nowrap">${stamp(a.t)}</span></div>`).join('')
+    || '<div class="muted s12">Belum ada peringatan. Info TP, SL, cut profit dan cut loss akan muncul di sini.</div>';
+  const hist = S.hist.slice(0, 10).map(h => `<tr><td>${stamp(h.t)}</td><td>${h.tf}</td><td style="color:${h.dir > 0 ? UP : DN};font-weight:700">${h.dir > 0 ? 'BUY' : 'SELL'}</td><td class="mono">${fmt(h.entry)}</td><td class="mono">${fmt(h.exit)}</td><td>${esc(h.reason)}</td><td class="mono" style="color:${h.pips >= 0 ? UP : DN}">${(h.pips > 0 ? '+' : '') + h.pips.toLocaleString('id-ID')}</td></tr>`).join('');
+  let srHtml = '';
+  if (A) {
+    const w24 = A.v.slice(-24), HH = Math.max(...w24.map(x => x.h)), LL = Math.min(...w24.map(x => x.l)), PV = (HH + LL + A.close) / 3;
+    srHtml = `<section class="panel"><h2>Support &amp; resistance</h2><div class="piv">${[['R2', PV + (HH - LL), DN], ['R1', 2 * PV - LL, DN], ['Pivot', PV, th.text], ['S1', 2 * PV - HH, UP], ['S2', PV - (HH - LL), UP]]
+      .map(([nm, v, c]) => `<div class="cell"><div class="muted s12">${nm}</div><div class="mono" style="font-size:15px;font-weight:600;color:${c};margin-top:4px">${fmt(v)}</div></div>`).join('')}</div>
+      <div class="muted s11" style="margin-top:8px">ATR 14 (${S.tf}): ${fmt(A.atr)} = ${fpips(A.atr).replace('+', '')}</div></section>`;
+  }
+
+  const setPanel = S.showSet ? `<div class="panel setp">
     <div style="flex-basis:100%;font-weight:700;font-size:13px">Periode indikator</div>
     ${[['ma1', 'MA cepat', 2, 200], ['ma2', 'MA lambat', 2, 200], ['rsi', 'RSI', 2, 50]].map(([k, lab, a, b]) =>
       `<label>${lab}<input type="number" inputmode="numeric" min="${a}" max="${b}" step="1" value="${esc(S.per[k])}" data-per="${k}"></label>`).join('')}
@@ -287,258 +373,48 @@ function render() {
     ${S.src === 'twelve' ? `<label style="flex:1 1 240px">API key Twelve Data<input type="text" autocomplete="off" spellcheck="false" style="width:100%" value="${esc(S.tdKey)}" data-key="td" placeholder="tempel API key di sini"></label>
       <button type="button" class="btn" data-act="saveKey">Simpan &amp; muat</button>
       <button type="button" class="btn" data-act="openUrl" data-k="https://twelvedata.com/register">Daftar gratis</button>` : ''}
+    <div style="flex-basis:100%;font-weight:700;font-size:13px;margin-top:6px">Notifikasi</div>
+    <button type="button" class="chip ${S.notif ? 'on' : ''}" data-act="notif" aria-pressed="${S.notif}">${ICON(IC.bell, 16)}Notifikasi peringatan: ${S.notif ? 'On' : 'Off'}</button>
+    <button type="button" class="btn" data-act="clearLog">Hapus log &amp; riwayat</button>
   </div>` : '';
 
   $('#app').innerHTML = `<div class="wrap">
 <header class="top">
-  <div class="brand"><img class="logo" src="logo.png" alt="Logo vnxytech" width="60" height="60"><div><h1>vnxytech</h1><div class="muted s12">nxy · Analisa ${src.short}</div></div></div>
+  <div class="brand"><img class="logo" src="logo.png" alt="Logo vnxytech" width="60" height="60"><div><h1>vnxytech</h1><div class="muted s12">nxy · Sinyal ${src.short}</div></div></div>
   <div class="themes" role="group" aria-label="Tema warna">${Object.keys(THEMES).map(k => `<button type="button" class="chip ${k === S.theme ? 'on' : ''}" data-act="theme" data-k="${k}" aria-pressed="${k === S.theme}"><span class="dot" style="background:${THEMES[k].accent};border:1px solid ${k === 'white' ? '#9AA3B5' : THEMES[k].accent}${THEMES[k].neon ? ';box-shadow:0 0 8px ' + THEMES[k].accent : ''}"></span>${THEMES[k].label}</button>`).join('')}</div>
 </header>
 <section class="panel hero"><div class="motto">One step to the next step.</div><div class="pill">${src.label} · ${status}</div></section>
-<div class="row">
-<main class="grow panel">
+<section class="panel">
   <div class="pricebar">
-    <div style="display:flex;align-items:baseline;gap:10px;flex-wrap:wrap">${priceHtml}</div>
-    <div class="tfs">${TFS.map(t => `<button type="button" class="tf ${t === S.tf ? 'on' : ''}" data-act="tf" data-k="${t}">${t}</button>`).join('')}</div>
+    <div style="display:flex;align-items:baseline;gap:10px;flex-wrap:wrap"><span class="price mono">${live ? fmt(live.c) : '—'}</span>${live && prev ? `<span class="mono" style="font-size:14px;color:${ch >= 0 ? UP : DN}">${fpips(ch)} (${(ch / prev * 100).toFixed(2)}%)</span><span class="muted s11">vs 24 candle lalu</span>` : ''}</div>
   </div>
-  <div class="legend">
-    <button type="button" class="chip on" data-act="indAll" aria-pressed="${!anyOn}">${ICON(IC.eye, 16)}${anyOn ? 'Sembunyikan indikator' : 'Tampilkan indikator'}</button>
-    ${indBtns}
-    <button type="button" class="chip ${S.showSet ? 'on' : ''}" data-act="toggleSet" aria-expanded="${S.showSet}">${ICON(IC.gear, 16)}Pengaturan</button>
+  <div class="clockrow"><span id="clock" class="mono"></span><span>Candle ${S.tf} tutup dalam <b id="cdown" class="mono">--:--</b></span></div>
+  <div class="muted s12" style="margin:10px 0 6px">Timeframe sinyal</div>
+  <div class="tfs">${TFS.map(t => `<button type="button" class="tf ${t === S.tf ? 'on' : ''}" data-act="tf" data-k="${t}">${t}</button>`).join('')}
+    <button type="button" class="chip ${S.showSet ? 'on' : ''}" data-act="toggleSet" aria-expanded="${S.showSet}">${ICON(IC.gear, 16)}Pengaturan</button></div>
+</section>
+${setPanel}
+<div class="row">
+  <div class="grow" style="display:flex;flex-direction:column;gap:16px">${signalCard(A)}
+    <section class="panel"><h2 style="margin-bottom:8px">Peringatan &amp; info posisi</h2>${alerts}</section>
   </div>
-  ${setPanel}
-  <div class="toolbar">
-    <div class="tools" role="toolbar" aria-label="Alat gambar">${TOOLS.map(([k, lab]) => `<button type="button" class="tool ${S.tool === k ? 'on' : ''}" data-act="tool" data-k="${k}" aria-label="${lab}" title="${lab}">${ICON(IC[k])}</button>`).join('')}</div>
-    <div class="zoom"><button type="button" class="tool" data-act="zoom" data-k="out" aria-label="Perkecil" title="Perkecil">${ICON(IC.minus)}</button><button type="button" class="tool" data-act="zoom" data-k="in" aria-label="Perbesar" title="Perbesar">${ICON(IC.plus)}</button><button type="button" class="tool ${V.auto ? 'on' : ''}" data-act="zoom" data-k="auto" aria-label="Skala harga otomatis" title="Skala harga otomatis" style="font-weight:800;font-size:13px">A</button><button type="button" class="tool" data-act="zoom" data-k="end" aria-label="Ke candle terbaru" title="Ke candle terbaru">${ICON(IC.end)}</button></div>
-  </div>
-  <div class="clockrow"><span id="clock" class="mono"></span><span>Candle ${S.tf} tutup dalam <b id="cdown2" class="mono">--:--</b></span></div>
-  <div id="selwrap" class="selwrap"></div>
-  <div class="chartrow">
-    <div class="chart" id="chart">
-      <div id="cbody" class="layer"></div>
-      <div id="draw"></div>
-      <div class="ov" id="ov" role="application" aria-label="Grafik: geser untuk melihat candle lama" style="cursor:${S.tool === 'cursor' ? 'grab' : 'crosshair'}"></div>
-    </div>
-    <div class="axis" id="axis" title="Geser naik-turun untuk mengatur skala harga · ketuk dua kali untuk otomatis"></div>
-  </div>
-  <div class="tlab" id="tlab"></div>
-  <div id="rsiwrap"></div>
-</main>
-<aside class="side">${side}</aside>
+  <aside class="side">
+    <section class="panel"><h2 style="margin-bottom:4px">Alasan sinyal ${S.tf}</h2><div class="muted s12" style="margin-bottom:6px">Dinilai dari candle terakhir yang sudah tutup${A ? ' · skor ' + (A.score > 0 ? '+' : '') + A.score : ''}</div>${parts}${htfRow}</section>
+    ${srHtml}
+  </aside>
 </div>
-${matrix}
-${pivotsHtml}
+<section class="panel">
+  <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px"><h2>Sinyal semua timeframe</h2>
+    <span style="display:flex;align-items:center;gap:8px"><span class="muted s12">Skor gabungan</span>${badge(totalLabel)}<span class="mono" style="font-size:13px">${total > 0 ? '+' : ''}${total} / ${ready.length * 4}</span></span></div>
+  <div class="tbl"><table><thead><tr><th>Indikator</th>${TFS.map(tf => `<th>${tf}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table></div>
+</section>
+${hist ? `<section class="panel"><h2 style="margin-bottom:8px">Riwayat sinyal</h2><div class="tbl"><table style="min-width:620px"><thead><tr><th>Waktu</th><th>TF</th><th>Arah</th><th>Entry</th><th>Keluar</th><th>Hasil</th><th>Pips</th></tr></thead><tbody>${hist}</tbody></table></div></section>` : ''}
 <footer><span>© vnxytech · nxy · One step to the next step</span>
-  <span style="display:flex;align-items:center;gap:8px">Versi ${VERSION}${AND ? ' <button type="button" class="btn" data-act="checkUpdate">Cek update</button>' : ''}</span></footer>
+  <span style="display:flex;align-items:center;gap:8px">Versi ${VERSION}${AND ? ' <button type="button" class="btn" data-act="checkUpdate">Cek update</button>' : ''}</span>
+  <span class="muted s11" style="flex-basis:100%">Sinyal dibuat otomatis dari aturan indikator, bukan saran investasi. Trading emas berisiko tinggi; selalu pakai stop loss dan atur ukuran lot sendiri.</span></footer>
 </div>`;
-  renderChart();
-  renderDraw();
   renderUpd();
   tick();
-}
-
-/* ---------- grafik (dipanggil juga saat geser/zoom) ---------- */
-let G = null; // pemetaan layar aktif
-function renderChart() {
-  const body = $('#cbody'); if (!body) return;
-  const A = getA(S.tf), d = DATA[S.tf];
-  if (!A) {
-    G = null;
-    body.innerHTML = `<div class="msg">${d && d.err ? 'Gagal memuat data: ' + esc(d.err) + '<br><button type="button" class="btn" data-act="retry" style="margin-top:10px">Coba lagi</button>' : 'Memuat candle ' + SOURCES[S.src].short + ' ' + S.tf + '…'}</div>`;
-    $('#axis').innerHTML = ''; $('#tlab').innerHTML = ''; $('#rsiwrap').innerHTML = '';
-    return;
-  }
-  const { th, UP, DN } = C, all = A.all, n = A.n, tfms = TFMS[S.tf];
-  V.count = clamp(V.count, 15, Math.min(400, n));
-  V.off = clamp(V.off, -Math.floor(V.count * 0.5), n - 10);
-  const startF = n - V.off - V.count, i0 = Math.max(0, Math.floor(startF) - 1), i1 = Math.min(n - 1, Math.ceil(startF + V.count) + 1);
-  let hi = -Infinity, lo = Infinity;
-  for (let i = Math.max(0, Math.ceil(startF - 0.5)); i <= Math.min(n - 1, Math.floor(startF + V.count - 0.5)); i++) { hi = Math.max(hi, all[i].h); lo = Math.min(lo, all[i].l); }
-  if (!isFinite(hi)) { hi = all[n - 1].h; lo = all[n - 1].l; }
-  const padv = (hi - lo) * 0.08 || 1; hi += padv; lo -= padv;
-  if (V.auto) { V.yC = (hi + lo) / 2; V.yR = hi - lo; } else { hi = V.yC + V.yR / 2; lo = V.yC - V.yR / 2; }
-  const rg = hi - lo;
-  const xI = i => (i - startF + 0.5) / V.count * 100, yP = p => (hi - p) / rg * 100;
-  const idxOf = t => {
-    if (t <= all[0].t) return (t - all[0].t) / tfms;
-    if (t >= all[n - 1].t) return n - 1 + (t - all[n - 1].t) / tfms;
-    let a = 0, b = n - 1; while (b - a > 1) { const m = (a + b) >> 1; if (all[m].t <= t) a = m; else b = m; }
-    return a + (t - all[a].t) / (all[b].t - all[a].t);
-  };
-  const timeOf = x => {
-    if (x <= 0) return all[0].t + x * tfms;
-    if (x >= n - 1) return all[n - 1].t + (x - n + 1) * tfms;
-    const a = Math.floor(x); return all[a].t + (x - a) * (all[a + 1].t - all[a].t);
-  };
-  G = { hi, lo, rg, startF, count: V.count, xI, yP, xT: t => xI(idxOf(t)), tX: x => timeOf(x / 100 * V.count + startF - 0.5), pY: y => hi - y / 100 * rg };
-
-  const bw = Math.max(0.15, 100 / V.count * 0.68), glow = th.neon && V.count <= 120;
-  let h = '';
-  for (let i = i0; i <= i1; i++) {
-    const c = all[i], col = c.c >= c.o ? UP : DN, x = xI(i);
-    h += `<i class="wk" style="left:${x}%;top:${yP(c.h)}%;height:${yP(c.l) - yP(c.h)}%;background:${col}"></i><b class="bd" style="left:${x - bw / 2}%;width:${bw}%;top:${yP(Math.max(c.o, c.c))}%;height:${Math.max(0.35, Math.abs(yP(c.o) - yP(c.c)))}%;background:${col}${glow ? ';box-shadow:0 0 6px ' + col + '66' : ''}"></b>`;
-  }
-  const pl = arr => { let s = ''; for (let i = i0; i <= i1; i++) if (arr[i] != null) s += (xI(i) * 10).toFixed(1) + ',' + yP(arr[i]).toFixed(2) + ' '; return s; };
-  h += `<svg class="layer" viewBox="0 0 1000 100" preserveAspectRatio="none" aria-hidden="true">
-    ${S.ind.ma20 ? `<polyline points="${pl(A.m1)}" fill="none" stroke="${th.accent}" stroke-width="1.8" vector-effect="non-scaling-stroke"/>` : ''}
-    ${S.ind.ma50 ? `<polyline points="${pl(A.m2)}" fill="none" stroke="${th.accent2}" stroke-width="1.6" vector-effect="non-scaling-stroke"/>` : ''}</svg>`;
-  if (S.ind.smc) A.smc.forEach(e => { if (e.b < i0 || e.a > i1) return; const c = e.d > 0 ? UP : DN;
-    h += `<div class="smc" style="left:${xI(e.a)}%;width:${xI(e.b) - xI(e.a)}%;top:${yP(e.p)}%;border-top:1px dashed ${c}"><span style="color:${c};transform:${e.d > 0 ? 'translate(-50%,-115%)' : 'translate(-50%,15%)'}">${e.t}</span></div>`; });
-  const last = all[n - 1], lcol = last.c >= last.o ? UP : DN, ly = yP(last.c);
-  h += `<div class="lastln" style="top:${ly}%;border-top-color:${lcol}"></div>`;
-  body.innerHTML = h;
-
-  let ax = '';
-  for (let k = 0; k <= 5; k++) { const y = 4 + k * 18.4; ax += `<span class="tk mono" style="top:${y}%">${fmt(G.pY(y))}</span>`; }
-  const lt = clamp(ly, 0, 100);
-  ax += `<span class="tk lastp mono" style="top:${lt}%;background:${lcol};color:${C.light ? '#fff' : '#05070C'}">${fmt(last.c)}<br><span id="cdown">${fmtLeft(last.t + tfms - Date.now())}</span></span>`;
-  $('#axis').innerHTML = ax;
-  let tl = ''; for (let k = 0; k < 5; k++) { const x = 8 + k * 21; tl += `<span style="left:${x}%">${fmtTime(G.tX(x), S.tf)}</span>`; }
-  $('#tlab').innerHTML = tl;
-
-  if (S.ind.rsi) {
-    const P = per(), rv = A.r[n - 1];
-    let pts = ''; for (let i = i0; i <= i1; i++) if (A.r[i] != null) pts += (xI(i) * 10).toFixed(1) + ',' + (100 - A.r[i]).toFixed(2) + ' ';
-    $('#rsiwrap').innerHTML = `<div style="margin-top:10px" class="muted s12">RSI ${P.rsi} · ${rv == null ? '—' : rv.toFixed(1)}</div>
-      <div class="rsi"><div class="hl" style="top:30%;border-color:${DN}88"></div><div class="hl" style="top:70%;border-color:${UP}88"></div>
-      <svg class="layer" viewBox="0 0 1000 100" preserveAspectRatio="none" aria-hidden="true"><polyline points="${pts}" fill="none" stroke="${th.accent}" stroke-width="1.6" vector-effect="non-scaling-stroke"/></svg></div>`;
-  } else $('#rsiwrap').innerHTML = '';
-}
-
-/* ---------- gambar (disimpan dalam waktu & harga) ---------- */
-const W0 = () => (window.innerWidth < 640 ? 40 : 24);
-function scr(s) {
-  if (s.pts) return { ...s, pts: s.pts.map(([t, p]) => [G.xT(t), G.yP(p)]) };
-  const x = G.xT(s.t0); return { type: s.type, c: s.c, x, w: G.xT(s.t1) - x, y: G.yP(s.en), tp: G.yP(s.tp), sl: G.yP(s.sl) };
-}
-function dat(q) {
-  if (q.pts) return { type: q.type, c: q.c || 0, d: 2, pts: q.pts.map(([x, y]) => [G.tX(x), G.pY(y)]) };
-  return { type: q.type, c: q.c || 0, d: 2, t0: G.tX(q.x), t1: G.tX(q.x + q.w), en: G.pY(q.y), tp: G.pY(q.tp), sl: G.pY(q.sl) };
-}
-function renderDraw() {
-  const el = $('#draw'); if (!el) return;
-  const sw = $('#selwrap');
-  if (!G) { el.innerHTML = ''; if (sw) sw.innerHTML = `<span class="muted s12">${HINT[S.tool]}</span>`; return; }
-  const { UP, DN, COLS, light } = C, sel = S.sel;
-  const SS = S.shapes.map(scr);
-  let svg = '', html = '', bar = '';
-  [...SS, ...(S.draft ? [S.draft] : [])].forEach((s, i) => {
-    if (!s.pts) return;
-    const P = s.type === 'rect' ? [s.pts[0], [s.pts[1][0], s.pts[0][1]], s.pts[1], [s.pts[0][0], s.pts[1][1]], s.pts[0]] : s.pts;
-    const col = COLS[s.c || 0];
-    svg += `<polyline points="${P.map(q => q[0].toFixed(2) + ',' + q[1].toFixed(2)).join(' ')}" fill="${s.type === 'rect' ? col + '1F' : 'none'}" stroke="${col}" stroke-width="${(s.type === 'pen' ? 2.5 : 2) + (i === sel ? 1.5 : 0)}" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>`;
-  });
-  const pc = v => (v >= 0 ? '+' : '') + v.toFixed(2) + '%';
-  S.shapes.forEach((o, i) => {
-    if (o.pts) return;
-    const s = SS[i], lg = o.type === 'long', on = sel === i, rr = Math.abs(o.tp - o.en) / Math.max(1e-9, Math.abs(o.sl - o.en));
-    const box = (a, b, c, t) => `<div class="pos" style="left:${s.x}%;width:${s.w}%;top:${Math.min(a, b)}%;height:${Math.abs(b - a)}%;background:${c}${on ? '40' : '2A'};border:1px solid ${c}${on ? 'FF' : '99'}">${t}</div>`;
-    html += box(s.y, s.tp, UP, 'Target ' + fmt(o.tp) + ' (' + pc((o.tp - o.en) / o.en * 100) + ')') + box(s.y, s.sl, DN, 'Stop ' + fmt(o.sl) + ' (' + pc((o.sl - o.en) / o.en * 100) + ')')
-      + `<div class="entry" style="left:${s.x}%;width:${s.w}%;top:${s.y}%"><span style="background:${lg ? UP : DN};color:${light ? '#FFFFFF' : '#05070C'}">${lg ? 'Long' : 'Short'} @ ${fmt(o.en)} · R:R ${rr.toFixed(2)}</span></div>`;
-  });
-  const ss = sel != null ? SS[sel] : null;
-  if (ss) {
-    const hs = (x, y) => { html += `<div class="hdl" style="left:${x}%;top:${y}%"></div>`; };
-    if (ss.type === 'rect') { const [a, b] = ss.pts; [a, b, [a[0], b[1]], [b[0], a[1]]].forEach(q => hs(q[0], q[1])); }
-    else if (ss.pts) { hs(ss.pts[0][0], ss.pts[0][1]); const L = ss.pts[ss.pts.length - 1]; hs(L[0], L[1]); }
-    else { hs(ss.x, ss.tp); hs(ss.x, ss.sl); hs(ss.x, ss.y); hs(ss.x + ss.w, (ss.tp + ss.sl) / 2); }
-    const label = { line: 'Garis', pen: 'Pen', rect: 'Kotak', long: 'Long', short: 'Short' }[ss.type];
-    bar = `<div class="selbar"><b>${label}</b>`
-      + (ss.pts ? COLS.map((c, k) => `<button type="button" class="sw ${(ss.c || 0) === k ? 'on' : ''}" style="background:${c}" data-act="color" data-k="${k}" aria-label="Warna ${k + 1}"></button>`).join('') : `<button type="button" class="btn" data-act="flip">Balik arah</button>`)
-      + `<button type="button" class="btn del" data-act="delSel" aria-label="Hapus gambar ini">${ICON(IC.trash, 16)}Hapus</button></div>`;
-  }
-  el.innerHTML = `<svg class="layer" style="z-index:2" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">${svg}</svg>` + html;
-  if (sw) sw.innerHTML = bar || `<span class="muted s12">${HINT[S.tool]}</span>`;
-}
-
-function ptOf(e) { const r = $('#ov').getBoundingClientRect(); return { r, p: [(e.clientX - r.left) / r.width * 100, clamp((e.clientY - r.top) / r.height * 100, 0, 100)] }; }
-function hit(p, r, SS) {
-  const tx = 12 / r.width * 100, ty = 12 / r.height * 100;
-  const near = (a, b) => Math.abs(a[0] - b[0]) < tx && Math.abs(a[1] - b[1]) < ty;
-  const segD = (q, a, b) => { const kx = r.width / 100, ky = r.height / 100, ax = a[0] * kx, ay = a[1] * ky, dx = b[0] * kx - ax, dy = b[1] * ky - ay, px = q[0] * kx, py = q[1] * ky;
-    const t = clamp(((px - ax) * dx + (py - ay) * dy) / (dx * dx + dy * dy || 1), 0, 1); return Math.hypot(px - ax - t * dx, py - ay - t * dy); };
-  const order = SS.map((_, i) => i).reverse();
-  if (S.sel != null && S.sel < SS.length) { order.splice(order.indexOf(S.sel), 1); order.unshift(S.sel); }
-  for (const i of order) {
-    const s = SS[i];
-    if (s.type === 'line') { if (near(p, s.pts[0])) return { i, part: 'p0' }; if (near(p, s.pts[1])) return { i, part: 'p1' }; if (segD(p, s.pts[0], s.pts[1]) < 10) return { i, part: 'move' }; }
-    else if (s.type === 'rect') { const [a, b] = s.pts, cs = [a, b, [a[0], b[1]], [b[0], a[1]]];
-      for (let k = 0; k < 4; k++) if (near(p, cs[k])) return { i, part: 'c' + k };
-      if (p[0] > Math.min(a[0], b[0]) - tx && p[0] < Math.max(a[0], b[0]) + tx && p[1] > Math.min(a[1], b[1]) - ty && p[1] < Math.max(a[1], b[1]) + ty) return { i, part: 'move' }; }
-    else if (s.type === 'pen') { for (let k = 1; k < s.pts.length; k++) if (segD(p, s.pts[k - 1], s.pts[k]) < 10) return { i, part: 'move' }; }
-    else { const top = Math.min(s.tp, s.sl), bot = Math.max(s.tp, s.sl);
-      if (p[0] < s.x - tx || p[0] > s.x + s.w + tx) continue;
-      if (Math.abs(p[1] - s.tp) < ty) return { i, part: 'tp' };
-      if (Math.abs(p[1] - s.sl) < ty) return { i, part: 'sl' };
-      if (Math.abs(p[1] - s.y) < ty) return { i, part: 'entry' };
-      if (Math.abs(p[0] - (s.x + s.w)) < tx && p[1] > top && p[1] < bot) return { i, part: 'width' };
-      if (p[1] > top && p[1] < bot) return { i, part: 'move' }; }
-  }
-  return null;
-}
-
-const ptrs = new Map(); let pinch = null;
-function onDown(e) {
-  ptrs.set(e.pointerId, [e.clientX, e.clientY]);
-  try { e.target.setPointerCapture(e.pointerId); } catch (_) {}
-  if (!G) return;
-  if (ptrs.size === 2) { // cubit untuk zoom
-    const [a, b] = [...ptrs.values()];
-    pinch = { d0: Math.hypot(a[0] - b[0], a[1] - b[1]) || 1, c0: V.count };
-    S.draft = null; S.drag = null; S.pan = null; renderDraw(); return;
-  }
-  const { r, p } = ptOf(e), t = S.tool;
-  if (t === 'line' || t === 'rect') { S.draft = { type: t, pts: [p, p], c: 0 }; S.sel = null; return renderDraw(); }
-  if (t === 'pen') { S.draft = { type: 'pen', pts: [p], c: 1 }; S.sel = null; return renderDraw(); }
-  if (t === 'long' || t === 'short') {
-    const lg = t === 'long', cl = v => clamp(v, 1, 99), w = W0();
-    S.shapes.push(dat({ type: t, x: Math.min(p[0], 100 - w), w, y: p[1], tp: cl(p[1] + (lg ? -10 : 10)), sl: cl(p[1] + (lg ? 5 : -5)) }));
-    S.sel = S.shapes.length - 1; S.tool = 'cursor'; save(); return render();
-  }
-  const SS = S.shapes.map(scr), h = hit(p, r, SS);
-  if (h) { S.sel = h.i; S.drag = { ...h, p0: p, orig: JSON.parse(JSON.stringify(SS[h.i])) }; renderDraw(); }
-  else { if (S.sel != null) { S.sel = null; renderDraw(); } S.pan = { x0: e.clientX, y0: e.clientY, off0: V.off, w: r.width, h: r.height, c0: V.yC, moved: false }; $('#ov').style.cursor = 'grabbing'; }
-}
-function onMove(e) {
-  if (ptrs.has(e.pointerId)) ptrs.set(e.pointerId, [e.clientX, e.clientY]);
-  if (pinch && ptrs.size >= 2) {
-    const [a, b] = [...ptrs.values()], dd = Math.hypot(a[0] - b[0], a[1] - b[1]) || 1;
-    V.count = clamp(pinch.c0 * pinch.d0 / dd, 15, 400); renderChart(); renderDraw(); return;
-  }
-  if (S.pan) {
-    const dy = e.clientY - S.pan.y0;
-    V.off = S.pan.off0 + (e.clientX - S.pan.x0) / S.pan.w * V.count;
-    if (!V.auto || Math.abs(dy) > 24) { if (V.auto) { V.auto = false; S.pan.y0 = e.clientY; S.pan.c0 = V.yC; setAutoBtn(); } else V.yC = S.pan.c0 + (e.clientY - S.pan.y0) / S.pan.h * V.yR; }
-    renderChart(); renderDraw(); return;
-  }
-  const d = S.draft, g = S.drag; if (!d && !g) return;
-  const { p } = ptOf(e);
-  if (d) { if (d.type === 'pen') d.pts.push(p); else d.pts = [d.pts[0], p]; return renderDraw(); }
-  const dx = p[0] - g.p0[0], dy = p[1] - g.p0[1], o = g.orig, s = { ...o }, mv = q => [q[0] + dx, q[1] + dy];
-  if (o.type === 'line') s.pts = g.part === 'p0' ? [p, o.pts[1]] : g.part === 'p1' ? [o.pts[0], p] : o.pts.map(mv);
-  else if (o.type === 'rect') { const [a, b] = o.pts;
-    s.pts = g.part === 'c0' ? [p, b] : g.part === 'c1' ? [a, p] : g.part === 'c2' ? [[p[0], a[1]], [b[0], p[1]]] : g.part === 'c3' ? [[a[0], p[1]], [p[0], b[1]]] : o.pts.map(mv); }
-  else if (o.type === 'pen') s.pts = o.pts.map(mv);
-  else { const lg = o.type === 'long';
-    if (g.part === 'move') { s.x = o.x + dx; s.y = o.y + dy; s.tp = o.tp + dy; s.sl = o.sl + dy; }
-    if (g.part === 'tp') s.tp = lg ? Math.min(o.y - 0.5, o.tp + dy) : Math.max(o.y + 0.5, o.tp + dy);
-    if (g.part === 'sl') s.sl = lg ? Math.max(o.y + 0.5, o.sl + dy) : Math.min(o.y - 0.5, o.sl + dy);
-    if (g.part === 'entry') s.y = clamp(o.y + dy, Math.min(o.tp, o.sl) + 0.5, Math.max(o.tp, o.sl) - 0.5);
-    if (g.part === 'width') s.w = Math.max(3, o.w + dx); }
-  S.shapes[g.i] = dat(s); renderDraw();
-}
-function onUp(e) {
-  if (e) ptrs.delete(e.pointerId); else ptrs.clear();
-  if (pinch) { if (ptrs.size < 2) pinch = null; if (!ptrs.size && renderPending) render(); return; }
-  if (S.pan) { S.pan = null; const ov = $('#ov'); if (ov) ov.style.cursor = S.tool === 'cursor' ? 'grab' : 'crosshair'; if (renderPending) render(); return; }
-  const d = S.draft;
-  if (d) {
-    S.draft = null;
-    const ok = d.type === 'pen' ? d.pts.length > 2 : Math.hypot(d.pts[1][0] - d.pts[0][0], d.pts[1][1] - d.pts[0][1]) > 0.8;
-    if (ok && G) { S.shapes.push(dat(d)); S.sel = S.shapes.length - 1; save(); if (d.type !== 'pen') { S.tool = 'cursor'; return render(); } }
-    return renderPending ? render() : renderDraw();
-  }
-  if (S.drag) { S.drag = null; save(); if (renderPending) render(); }
 }
 
 /* ---------- update aplikasi ---------- */
@@ -551,69 +427,36 @@ function renderUpd() {
     <button type="button" class="btn big" data-act="laterUpdate">Nanti</button></div></div>`;
 }
 let toastT = null;
-function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), 3200); }
+function toast(msg) { const t = $('#toast'); if (!t) return; t.textContent = msg; t.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), 3500); }
 window.vnxyUpdate = info => { if (!info) return toast('Aplikasi sudah versi terbaru (' + VERSION + ')'); S.update = info; S.dlState = ''; renderUpd(); };
 window.vnxyStatus = msg => { if (S.update && msg) { S.dlState = msg; renderUpd(); } toast(msg); };
 
 /* ---------- event ---------- */
-function setAutoBtn() { const b = document.querySelector('[data-k="auto"]'); if (b) b.classList.toggle('on', V.auto); }
-let axDrag = null, axTap = 0;
-document.addEventListener('pointerdown', e => {
-  const ax = e.target.closest && e.target.closest('#axis'); if (!ax || !G) return;
-  e.preventDefault(); try { ax.setPointerCapture(e.pointerId); } catch (_) {}
-  const now = Date.now(); if (now - axTap < 320) { V.auto = true; axTap = 0; setAutoBtn(); renderChart(); renderDraw(); return; } axTap = now;
-  axDrag = { y0: e.clientY, r0: V.yR, c0: V.yC };
-});
-document.addEventListener('pointermove', e => {
-  if (!axDrag) return;
-  const dy = e.clientY - axDrag.y0; if (Math.abs(dy) < 3) return;
-  if (V.auto) { V.auto = false; setAutoBtn(); }
-  V.yC = axDrag.c0; V.yR = clamp(axDrag.r0 * Math.exp(dy / 160), axDrag.r0 * 0.05, axDrag.r0 * 20);
-  renderChart(); renderDraw();
-});
-document.addEventListener('pointerup', () => { axDrag = null; });
-function zoom(f) { V.count = clamp(V.count * f, 15, 400); renderChart(); renderDraw(); }
 document.addEventListener('click', e => {
   const b = e.target.closest('[data-act]'); if (!b) return;
   const k = b.dataset.k, act = b.dataset.act;
   if (act === 'theme') { S.theme = k; save(); render(); }
-  else if (act === 'tf') { if (S.tf !== k) { S.tf = k; V.off = 0; V.auto = true; save(); render(); load(k, !!DATA[k]); schedule(); } }
-  else if (act === 'ind') { S.ind = { ...S.ind, [k]: !S.ind[k] }; save(); render(); }
-  else if (act === 'indAll') { const on = !(S.ind.ma20 || S.ind.ma50 || S.ind.smc || S.ind.rsi); S.ind = { ma20: on, ma50: on, smc: on, rsi: on }; save(); render(); }
+  else if (act === 'tf') { if (S.tf !== k) { S.tf = k; save(); render(); startData(); } }
   else if (act === 'toggleSet') { S.showSet = !S.showSet; render(); }
   else if (act === 'resetPer') { S.per = { ...DEF_PER }; save(); render(); }
   else if (act === 'src') { if (S.src !== k) { S.src = k; save(); restartData(); } }
-  else if (act === 'saveKey') { const inp = document.querySelector('[data-key="td"]'); S.tdKey = (inp ? inp.value : '').trim(); save(); inp && inp.blur(); restartData(); }
+  else if (act === 'saveKey') { const inp = document.querySelector('[data-key="td"]'); S.tdKey = (inp ? inp.value : '').trim(); save(); if (inp) inp.blur(); restartData(); }
   else if (act === 'openUrl') { if (AND && AND.openUrl) AND.openUrl(k); else window.open(k, '_blank'); }
-  else if (act === 'retry') { load(S.tf, false); }
-  else if (act === 'zoom') { if (k === 'in') zoom(0.8); else if (k === 'out') zoom(1.25); else if (k === 'auto') { V.auto = true; setAutoBtn(); renderChart(); renderDraw(); } else { V.off = 0; renderChart(); renderDraw(); } }
-  else if (act === 'tool') {
-    if (k === 'undo') { S.shapes.pop(); S.sel = null; }
-    else if (k === 'trash') { if (S.shapes.length && !confirmClear()) return; S.shapes = []; S.sel = null; S.tool = 'cursor'; }
-    else { S.tool = k; S.sel = null; }
-    save(); render();
-  }
-  else if (act === 'color') { S.shapes[S.sel] = { ...S.shapes[S.sel], c: +k }; save(); renderDraw(); }
-  else if (act === 'flip') { const o = S.shapes[S.sel]; S.shapes[S.sel] = { ...o, type: o.type === 'long' ? 'short' : 'long', tp: 2 * o.en - o.tp, sl: 2 * o.en - o.sl }; save(); renderDraw(); }
-  else if (act === 'delSel') { S.shapes.splice(S.sel, 1); S.sel = null; save(); renderDraw(); }
+  else if (act === 'notif') { S.notif = !S.notif; save(); if (S.notif && AND && AND.requestNotify) AND.requestNotify(); render(); }
+  else if (act === 'clearLog') { S.alerts = []; S.hist = []; save(); render(); }
+  else if (act === 'closeSig') { const s = S.sigs[sigKey()], A = getA(S.tf); if (s && s.status === 'aktif' && A) { closeSignal(s, A.live.c, 'Ditutup manual'); pushAlert('info', 'Sinyal ditutup manual', `Keluar di ${fmt(A.live.c)} (${fpips((A.live.c - s.entry) * s.dir)}).`, false); save(); render(); } }
   else if (act === 'checkUpdate') { if (AND) { toast('Mengecek update…'); AND.checkUpdate(true); } }
   else if (act === 'doUpdate') { if (AND && S.update) { S.dlState = 'Menyiapkan unduhan…'; renderUpd(); AND.downloadUpdate(S.update.url, S.update.version); } }
   else if (act === 'laterUpdate') { S.update = null; renderUpd(); }
 });
-let pendingClear = 0;
-function confirmClear() { const now = Date.now(); if (now - pendingClear < 3000) { pendingClear = 0; return true; } pendingClear = now; toast('Ketuk sekali lagi untuk menghapus semua gambar'); return false; }
 document.addEventListener('input', e => {
   const k = e.target.dataset && e.target.dataset.per; if (!k) return;
   S.per = { ...S.per, [k]: e.target.value }; save();
-  clearTimeout(window.__perT); window.__perT = setTimeout(() => { render(); const inp = document.querySelector('[data-per="' + k + '"]'); if (inp) inp.focus(); }, 400);
+  clearTimeout(window.__perT); window.__perT = setTimeout(() => { evaluate(); render(); const inp = document.querySelector('[data-per="' + k + '"]'); if (inp) inp.focus(); }, 500);
 });
 document.addEventListener('focusout', () => { setTimeout(() => { if (!typing() && renderPending) render(); }, 50); });
-document.addEventListener('pointerdown', e => { if (e.target.id === 'ov') { e.preventDefault(); onDown(e); } });
-document.addEventListener('pointermove', e => { if (e.target.id === 'ov') onMove(e); });
-document.addEventListener('pointerup', e => { if (e.target.id === 'ov') onUp(e); });
-document.addEventListener('pointercancel', e => onUp(e));
-document.addEventListener('wheel', e => { if (e.target.id === 'ov') { e.preventDefault(); zoom(e.deltaY > 0 ? 1.12 : 0.89); } }, { passive: false });
 
 render();
-load(S.tf, false).then(() => { refreshMatrix(); schedule(); });
+if (AND && AND.requestNotify && S.notif) setTimeout(() => AND.requestNotify(), 800);
+startData();
 if (AND && AND.checkUpdate) setTimeout(() => AND.checkUpdate(false), 1500);

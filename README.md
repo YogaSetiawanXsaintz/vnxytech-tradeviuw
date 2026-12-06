@@ -2,14 +2,15 @@
 
 **One step to the next step.**
 
-Aplikasi Android (APK) untuk analisa XAU/USD:
-- Grafik candlestick live dengan 7 timeframe: M1, M5, M15, M30, H1, H4, D1. Bisa digeser, dicubit untuk zoom, dan ada tombol zoom
-- MA cepat, MA lambat dan RSI, periodenya bisa diubah
-- CHoCH / BOS, dan semua indikator bisa disembunyikan
-- Alat gambar ala TradingView: garis, pen, kotak, posisi Long/Short dengan R:R bebas. Tiap gambar bisa dipilih, digeser, diberi warna dan dihapus
-- Tabel sinyal multi-timeframe dan peringatan aktif
-- 7 tema warna: Blue, Green, Pink, Purple, Gold, White, Dark
-- Cek update otomatis dari halaman Releases repo ini
+Aplikasi Android (APK) sinyal XAU/USD:
+- Sinyal BUY / SELL otomatis dari candle yang sudah tutup, dikonfirmasi tren timeframe lebih tinggi
+- Saran Entry, Stop Loss, dan Take Profit 1–3 (berbasis ATR dan swing, R:R 1:3), lengkap dengan pips
+- Pemantau posisi: info TP tercapai, geser SL ke entry, cut profit, cut loss, harga bergerak tiba-tiba, CHoCH berbalik, momentum melemah
+- Notifikasi Android untuk setiap peringatan
+- Tabel sinyal 7 timeframe (M1–D1), alasan sinyal, support/resistance, riwayat sinyal
+- Periode MA dan RSI bisa diubah, 7 tema warna, cek update otomatis
+
+> Sinyal dibuat dari aturan indikator, bukan saran investasi.
 
 ## Sumber data
 

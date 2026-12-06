@@ -99,3 +99,16 @@ html.neon .updcard{box-shadow:0 0 24px var(--accB),0 10px 30px rgba(0,0,0,.5)}
 #toast{position:fixed;left:50%;top:calc(16px + env(safe-area-inset-top));transform:translateX(-50%);z-index:60;background:var(--panel);border:1px solid var(--acc);color:var(--text);padding:10px 16px;border-radius:999px;font-size:13px;opacity:0;transition:opacity .25s;pointer-events:none;max-width:90vw}
 #toast.show{opacity:1}
 @media (max-width:640px){.wrap{padding-left:10px;padding-right:10px}.panel{padding:12px}.axis{width:58px;flex-basis:58px}.rsi,.tlab{margin-right:66px}.toolbar .tool{width:40px;height:40px}}
+.sigcard .sig{font-size:40px}
+.advice{margin-top:12px;padding:10px 12px;border-left:3px solid;border-radius:6px;background:var(--sunk);font-size:14px;line-height:1.5}
+.lvls{margin-top:12px;display:flex;flex-direction:column}
+.lvl{display:grid;grid-template-columns:1.2fr 1fr 1fr;gap:8px;align-items:center;padding:9px 0;border-top:1px solid var(--line);font-size:14px}
+.lvl span:nth-child(2),.lvl span:nth-child(3){text-align:right}
+.lvl.done{opacity:.6}
+.lvl.ent{font-weight:700;background:var(--accC)}
+.bar{position:relative;height:10px;margin-top:12px;border-radius:999px;background:var(--sunk);border:1px solid var(--line);overflow:visible}
+.zone{position:absolute;top:0;bottom:0}
+.now{position:absolute;top:-4px;width:4px;height:16px;margin-left:-2px;border-radius:2px;background:var(--text)}
+html.neon .now{box-shadow:0 0 8px var(--acc)}
+.tfs .chip{height:36px}
+.setp{margin-bottom:0}

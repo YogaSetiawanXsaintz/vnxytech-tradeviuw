@@ -2,6 +2,10 @@ package tech.vnxy.xau;
 
 import android.app.Activity;
 import android.app.DownloadManager;
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
@@ -35,6 +39,8 @@ public class MainActivity extends Activity {
     private static final String APK_MIME = "application/vnd.android.package-archive";
     private static final java.util.concurrent.ExecutorService NET = java.util.concurrent.Executors.newFixedThreadPool(4);
     private WebView web;
+    private static final String CH_ID = "sinyal";
+    private int notifId = 100;
     private long downloadId = -1;
     private String pendingUrl = null, pendingVersion = null;
 
@@ -198,6 +204,36 @@ public class MainActivity extends Activity {
         @JavascriptInterface public int getVersionCode() { return BuildConfig.VERSION_CODE; }
         @JavascriptInterface public void checkUpdate(boolean manual) { MainActivity.this.checkUpdate(manual); }
         @JavascriptInterface public void openUrl(String url) { openExternal(url); }
+
+        @JavascriptInterface
+        public void requestNotify() {
+            runOnUiThread(() -> {
+                if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                    requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, 7);
+                }
+            });
+        }
+
+        /** Notifikasi sistem untuk peringatan sinyal (TP, SL, cut profit, cut loss). */
+        @JavascriptInterface
+        public void notifyUser(final String title, final String text) {
+            try {
+                NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
+                if (Build.VERSION.SDK_INT >= 26 && nm.getNotificationChannel(CH_ID) == null) {
+                    NotificationChannel ch = new NotificationChannel(CH_ID, "Sinyal & peringatan", NotificationManager.IMPORTANCE_HIGH);
+                    ch.setDescription("Sinyal baru, TP, SL, cut profit dan cut loss");
+                    ch.enableVibration(true);
+                    nm.createNotificationChannel(ch);
+                }
+                Intent open = new Intent(MainActivity.this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP);
+                PendingIntent pi = PendingIntent.getActivity(MainActivity.this, 0, open, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+                Notification.Builder b = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(MainActivity.this, CH_ID) : new Notification.Builder(MainActivity.this);
+                b.setSmallIcon(android.R.drawable.ic_dialog_info).setContentTitle(title).setContentText(text)
+                        .setStyle(new Notification.BigTextStyle().bigText(text)).setAutoCancel(true).setContentIntent(pi);
+                if (Build.VERSION.SDK_INT < 26) b.setDefaults(Notification.DEFAULT_ALL).setPriority(Notification.PRIORITY_HIGH);
+                nm.notify(notifId++, b.build());
+            } catch (Exception ignored) {}
+        }
 
         /** Ambil data pasar (HTTPS GET) di thread latar, hasil dikirim ke window.vnxyHttp(id, ok, body). */
         @JavascriptInterface
