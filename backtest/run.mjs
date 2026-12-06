@@ -3,12 +3,12 @@
 import { execFileSync } from 'node:child_process';
 import { writeFileSync, mkdirSync, existsSync } from 'node:fs';
 
-const IV = { M5: '5m', M15: '15m', M30: '30m', H1: '1h', H4: '4h', D1: '1d' };
-const TDIV = { M5: '5min', M15: '15min', M30: '30min', H1: '1h', H4: '4h', D1: '1day' };
+const IV = { M1: '1m', M5: '5m', M15: '15m', M30: '30m', H1: '1h', H4: '4h', D1: '1d' };
+const TDIV = { M1: '1min', M5: '5min', M15: '15min', M30: '30min', H1: '1h', H4: '4h', D1: '1day' };
 const TDKEY = process.env.TWELVE_DATA_KEY;
 const sleep = ms => new Promise(r => setTimeout(r, ms));
-const MONTHS = { M5: 3, M15: 6, M30: 6, H1: 12, H4: 24, D1: 72 };
-const HTF = { M5: 'M30', M15: 'H1', M30: 'H4', H1: 'H4', H4: 'D1', D1: null };
+const MONTHS = { M1: 1, M5: 3, M15: 6, M30: 6, H1: 12, H4: 24, D1: 72 };
+const HTF = { M1: 'M15', M5: 'M30', M15: 'H1', M30: 'H4', H1: 'H4', H4: 'D1', D1: null };
 const P = { ma1: 20, ma2: 50, rsi: 14 };
 mkdirSync('/tmp/bt', { recursive: true });
 
@@ -120,7 +120,7 @@ function backtest(v, ind, htf) {
 const data = {}, inds = {};
 process.on('uncaughtException', e => { writeFileSync('backtest/hasil.json', JSON.stringify({ error: String(e && e.stack || e) }, null, 2)); console.error(e); process.exit(0); });
 for (const tf of Object.keys(IV)) { data[tf] = await loadTf(tf); inds[tf] = indicators(data[tf]); console.log(tf, data[tf].length, 'candle'); }
-const TFMS = { M5: 3e5, M15: 9e5, M30: 18e5, H1: 36e5, H4: 144e5, D1: 864e5 };
+const TFMS = { M1: 6e4, M5: 3e5, M15: 9e5, M30: 18e5, H1: 36e5, H4: 144e5, D1: 864e5 };
 const out = { dibuat: new Date().toISOString(), simbol: TDKEY ? 'XAU/USD (Twelve Data)' : 'PAXG/USDT (Binance)', catatan: 'Entry di close candle sinyal. TP1 50% + SL ke entry, TP2 30% + SL ke TP1, TP3 sisa. Bila SL dan TP di candle yang sama, SL dianggap kena dulu. Tanpa spread/komisi.', hasil: {} };
 for (const tf of Object.keys(IV)) {
   const h = HTF[tf] ? { v: data[HTF[tf]], ind: inds[HTF[tf]], ms: TFMS[HTF[tf]] } : null;
