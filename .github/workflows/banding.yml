@@ -1,0 +1,31 @@
+name: Banding harga vs FXCM
+
+on:
+  push:
+    branches: [main]
+    paths: ['backtest/compare.mjs', '.github/workflows/banding.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  banding:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Ambil harga dan hitung selisih
+        env:
+          TWELVE_DATA_KEY: ${{ secrets.TWELVE_DATA_KEY }}
+        run: node backtest/compare.mjs
+      - name: Simpan hasil
+        if: always()
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add backtest/banding.json
+          git commit -m "Hasil banding harga vs FXCM" || echo "tidak ada perubahan"
+          git pull --rebase -q && git push
