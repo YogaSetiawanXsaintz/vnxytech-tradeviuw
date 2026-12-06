@@ -3,7 +3,7 @@
 **One step to the next step.**
 
 Aplikasi Android (APK) untuk analisa XAU/USD:
-- Grafik candlestick dengan 7 timeframe: M1, M5, M15, M30, H1, H4, D1
+- Grafik candlestick live dengan 7 timeframe: M1, M5, M15, M30, H1, H4, D1. Bisa digeser, dicubit untuk zoom, dan ada tombol zoom
 - MA cepat, MA lambat dan RSI, periodenya bisa diubah
 - CHoCH / BOS, dan semua indikator bisa disembunyikan
 - Alat gambar ala TradingView: garis, pen, kotak, posisi Long/Short dengan R:R bebas. Tiap gambar bisa dipilih, digeser, diberi warna dan dihapus
@@ -11,7 +11,12 @@ Aplikasi Android (APK) untuk analisa XAU/USD:
 - 7 tema warna: Blue, Green, Pink, Purple, Gold, White, Dark
 - Cek update otomatis dari halaman Releases repo ini
 
-> Versi ini memakai **data contoh**. Sambungan ke server FXCM (ForexConnect) menyusul.
+## Sumber data
+
+- **PAXG/USDT · Binance** (bawaan). PAXG adalah token emas: 1 PAXG = 1 troy ons emas. Gratis tanpa daftar, update tiap 3 detik.
+- **XAU/USD · Twelve Data**. Harga spot XAU/USD asli. Perlu API key gratis dari twelvedata.com (800 kredit/hari), update tiap 3 menit. Isi di **Pengaturan**.
+
+FXCM sudah menghentikan API publiknya (ForexConnect/REST), jadi tidak dipakai.
 
 ## Unduh APK
 

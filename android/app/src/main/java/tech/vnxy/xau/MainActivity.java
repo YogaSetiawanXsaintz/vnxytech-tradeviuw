@@ -33,6 +33,7 @@ import java.net.URL;
  */
 public class MainActivity extends Activity {
     private static final String APK_MIME = "application/vnd.android.package-archive";
+    private static final java.util.concurrent.ExecutorService NET = java.util.concurrent.Executors.newFixedThreadPool(4);
     private WebView web;
     private long downloadId = -1;
     private String pendingUrl = null, pendingVersion = null;
@@ -197,6 +198,37 @@ public class MainActivity extends Activity {
         @JavascriptInterface public int getVersionCode() { return BuildConfig.VERSION_CODE; }
         @JavascriptInterface public void checkUpdate(boolean manual) { MainActivity.this.checkUpdate(manual); }
         @JavascriptInterface public void openUrl(String url) { openExternal(url); }
+
+        /** Ambil data pasar (HTTPS GET) di thread latar, hasil dikirim ke window.vnxyHttp(id, ok, body). */
+        @JavascriptInterface
+        public void httpGet(final String url, final String id) {
+            if (url == null || !url.startsWith("https://")) {
+                js("window.vnxyHttp && window.vnxyHttp(" + JSONObject.quote(id) + ",false," + JSONObject.quote("URL tidak valid") + ")");
+                return;
+            }
+            NET.execute(() -> {
+                boolean ok = false; String body;
+                try {
+                    HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
+                    c.setRequestProperty("User-Agent", "vnxytech-app");
+                    c.setRequestProperty("Accept", "application/json");
+                    c.setConnectTimeout(10000);
+                    c.setReadTimeout(20000);
+                    int code = c.getResponseCode();
+                    StringBuilder sb = new StringBuilder();
+                    java.io.InputStream in = code >= 400 ? c.getErrorStream() : c.getInputStream();
+                    if (in != null) try (BufferedReader r = new BufferedReader(new InputStreamReader(in, "UTF-8"))) {
+                        String line; while ((line = r.readLine()) != null) sb.append(line);
+                    }
+                    body = sb.toString();
+                    ok = code < 400 || body.startsWith("{");
+                    if (!ok) body = "HTTP " + code;
+                } catch (Exception e) {
+                    body = "Tidak ada koneksi (" + e.getClass().getSimpleName() + ")";
+                }
+                js("window.vnxyHttp && window.vnxyHttp(" + JSONObject.quote(id) + "," + ok + "," + JSONObject.quote(body) + ")");
+            });
+        }
 
         @JavascriptInterface
         public void setBarColor(final String hex, final boolean light) {
