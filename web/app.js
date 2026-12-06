@@ -48,7 +48,7 @@ if (!SOURCES[S.src]) S.src = 'binance';
 S.shapes = (S.shapes || []).filter(s => s && s.d === 2); // gambar versi lama (posisi layar) dibuang
 const save = () => { try { localStorage.setItem('vnxy2', JSON.stringify({ theme: S.theme, tf: S.tf, ind: S.ind, per: S.per, src: S.src, tdKey: S.tdKey, shapes: S.shapes })); } catch (e) {} };
 
-const V = { count: 80, off: 0 };
+const V = { count: 80, off: 0, auto: true, yC: 0, yR: 1 };
 const DATA = {};
 const AND = window.Android || null;
 const VERSION = AND && AND.getVersionName ? AND.getVersionName() : 'web';
@@ -62,12 +62,25 @@ const clampInt = (v, a, b, d) => { const x = parseInt(v, 10); return isNaN(x) ? 
 const per = () => ({ ma1: clampInt(S.per.ma1, 2, 200, 20), ma2: clampInt(S.per.ma2, 2, 200, 50), rsi: clampInt(S.per.rsi, 2, 50, 14) });
 const pad2 = n => String(n).padStart(2, '0');
 const BULAN = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+const HARI = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
 function fmtTime(t, tf) {
-  const d = new Date(t);
-  if (tf === 'D1') return d.getDate() + ' ' + BULAN[d.getMonth()];
-  if (tf === 'H4') return d.getDate() + ' ' + BULAN[d.getMonth()] + ' ' + pad2(d.getHours()) + ':00';
-  return pad2(d.getHours()) + ':' + pad2(d.getMinutes());
+  const d = new Date(t), h = HARI[d.getDay()].slice(0, 3);
+  if (tf === 'D1' || tf === 'H4') return h + ' ' + d.getDate() + ' ' + BULAN[d.getMonth()] + (tf === 'H4' ? ' ' + pad2(d.getHours()) + ':00' : '');
+  return h + ' ' + pad2(d.getHours()) + ':' + pad2(d.getMinutes());
 }
+const fmtDay = d => HARI[d.getDay()] + ', ' + d.getDate() + ' ' + BULAN[d.getMonth()] + ' ' + d.getFullYear();
+function fmtLeft(ms) {
+  if (ms < 0) ms = 0; const s = Math.floor(ms / 1000), h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = s % 60;
+  return h ? h + ':' + pad2(m) + ':' + pad2(x) : pad2(m) + ':' + pad2(x);
+}
+function closeTime() { const d = DATA[S.tf]; if (!d || !d.c.length) return null; return d.c[d.c.length - 1].t + TFMS[S.tf]; }
+function tick() {
+  const now = new Date(), ct = closeTime(), left = ct ? fmtLeft(ct - now) : '--:--';
+  const a = document.getElementById('clock'); if (a) a.textContent = fmtDay(now) + ' · ' + pad2(now.getHours()) + ':' + pad2(now.getMinutes()) + ':' + pad2(now.getSeconds());
+  const b = document.getElementById('cdown'); if (b) b.textContent = left;
+  const c = document.getElementById('cdown2'); if (c) c.textContent = left;
+}
+setInterval(tick, 1000);
 
 /* ---------- jaringan ---------- */
 let reqId = 0; const pendingReq = {};
@@ -129,7 +142,7 @@ async function refreshMatrix() {
   try { for (const tf of TFS) { const d = DATA[tf]; if (tf !== S.tf && (!d || d.src !== S.src || Date.now() - d.at > SOURCES[S.src].matrixTtl)) await load(tf, false); } }
   finally { matrixBusy = false; }
 }
-function restartData() { Object.keys(DATA).forEach(k => delete DATA[k]); V.off = 0; render(); load(S.tf, false).then(() => { refreshMatrix(); schedule(); }); }
+function restartData() { Object.keys(DATA).forEach(k => delete DATA[k]); V.off = 0; V.auto = true; render(); load(S.tf, false).then(() => { refreshMatrix(); schedule(); }); }
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { load(S.tf, true); schedule(); } else clearTimeout(pollT); });
 
 let renderPending = false;
@@ -294,16 +307,19 @@ function render() {
     <button type="button" class="chip ${S.showSet ? 'on' : ''}" data-act="toggleSet" aria-expanded="${S.showSet}">${ICON(IC.gear, 16)}Pengaturan</button>
   </div>
   ${setPanel}
-  <div class="selrow"><div id="selwrap" class="selwrap"></div>
-    <div class="zoom"><button type="button" class="tool" data-act="zoom" data-k="out" aria-label="Perkecil" title="Perkecil">${ICON(IC.minus)}</button><button type="button" class="tool" data-act="zoom" data-k="in" aria-label="Perbesar" title="Perbesar">${ICON(IC.plus)}</button><button type="button" class="tool" data-act="zoom" data-k="end" aria-label="Ke candle terbaru" title="Ke candle terbaru">${ICON(IC.end)}</button></div></div>
-  <div class="chartrow">
+  <div class="toolbar">
     <div class="tools" role="toolbar" aria-label="Alat gambar">${TOOLS.map(([k, lab]) => `<button type="button" class="tool ${S.tool === k ? 'on' : ''}" data-act="tool" data-k="${k}" aria-label="${lab}" title="${lab}">${ICON(IC[k])}</button>`).join('')}</div>
+    <div class="zoom"><button type="button" class="tool" data-act="zoom" data-k="out" aria-label="Perkecil" title="Perkecil">${ICON(IC.minus)}</button><button type="button" class="tool" data-act="zoom" data-k="in" aria-label="Perbesar" title="Perbesar">${ICON(IC.plus)}</button><button type="button" class="tool ${V.auto ? 'on' : ''}" data-act="zoom" data-k="auto" aria-label="Skala harga otomatis" title="Skala harga otomatis" style="font-weight:800;font-size:13px">A</button><button type="button" class="tool" data-act="zoom" data-k="end" aria-label="Ke candle terbaru" title="Ke candle terbaru">${ICON(IC.end)}</button></div>
+  </div>
+  <div class="clockrow"><span id="clock" class="mono"></span><span>Candle ${S.tf} tutup dalam <b id="cdown2" class="mono">--:--</b></span></div>
+  <div id="selwrap" class="selwrap"></div>
+  <div class="chartrow">
     <div class="chart" id="chart">
       <div id="cbody" class="layer"></div>
       <div id="draw"></div>
       <div class="ov" id="ov" role="application" aria-label="Grafik: geser untuk melihat candle lama" style="cursor:${S.tool === 'cursor' ? 'grab' : 'crosshair'}"></div>
     </div>
-    <div class="axis" id="axis"></div>
+    <div class="axis" id="axis" title="Geser naik-turun untuk mengatur skala harga · ketuk dua kali untuk otomatis"></div>
   </div>
   <div class="tlab" id="tlab"></div>
   <div id="rsiwrap"></div>
@@ -318,6 +334,7 @@ ${pivotsHtml}
   renderChart();
   renderDraw();
   renderUpd();
+  tick();
 }
 
 /* ---------- grafik (dipanggil juga saat geser/zoom) ---------- */
@@ -339,6 +356,7 @@ function renderChart() {
   for (let i = Math.max(0, Math.ceil(startF - 0.5)); i <= Math.min(n - 1, Math.floor(startF + V.count - 0.5)); i++) { hi = Math.max(hi, all[i].h); lo = Math.min(lo, all[i].l); }
   if (!isFinite(hi)) { hi = all[n - 1].h; lo = all[n - 1].l; }
   const padv = (hi - lo) * 0.08 || 1; hi += padv; lo -= padv;
+  if (V.auto) { V.yC = (hi + lo) / 2; V.yR = hi - lo; } else { hi = V.yC + V.yR / 2; lo = V.yC - V.yR / 2; }
   const rg = hi - lo;
   const xI = i => (i - startF + 0.5) / V.count * 100, yP = p => (hi - p) / rg * 100;
   const idxOf = t => {
@@ -372,7 +390,8 @@ function renderChart() {
 
   let ax = '';
   for (let k = 0; k <= 5; k++) { const y = 4 + k * 18.4; ax += `<span class="tk mono" style="top:${y}%">${fmt(G.pY(y))}</span>`; }
-  if (ly >= 0 && ly <= 100) ax += `<span class="tk lastp mono" style="top:${ly}%;background:${lcol};color:${C.light ? '#fff' : '#05070C'}">${fmt(last.c)}</span>`;
+  const lt = clamp(ly, 0, 100);
+  ax += `<span class="tk lastp mono" style="top:${lt}%;background:${lcol};color:${C.light ? '#fff' : '#05070C'}">${fmt(last.c)}<br><span id="cdown">${fmtLeft(last.t + tfms - Date.now())}</span></span>`;
   $('#axis').innerHTML = ax;
   let tl = ''; for (let k = 0; k < 5; k++) { const x = 8 + k * 21; tl += `<span style="left:${x}%">${fmtTime(G.tX(x), S.tf)}</span>`; }
   $('#tlab').innerHTML = tl;
@@ -478,7 +497,7 @@ function onDown(e) {
   }
   const SS = S.shapes.map(scr), h = hit(p, r, SS);
   if (h) { S.sel = h.i; S.drag = { ...h, p0: p, orig: JSON.parse(JSON.stringify(SS[h.i])) }; renderDraw(); }
-  else { if (S.sel != null) { S.sel = null; renderDraw(); } S.pan = { x0: e.clientX, off0: V.off, w: r.width }; $('#ov').style.cursor = 'grabbing'; }
+  else { if (S.sel != null) { S.sel = null; renderDraw(); } S.pan = { x0: e.clientX, y0: e.clientY, off0: V.off, w: r.width, h: r.height, c0: V.yC, moved: false }; $('#ov').style.cursor = 'grabbing'; }
 }
 function onMove(e) {
   if (ptrs.has(e.pointerId)) ptrs.set(e.pointerId, [e.clientX, e.clientY]);
@@ -486,7 +505,12 @@ function onMove(e) {
     const [a, b] = [...ptrs.values()], dd = Math.hypot(a[0] - b[0], a[1] - b[1]) || 1;
     V.count = clamp(pinch.c0 * pinch.d0 / dd, 15, 400); renderChart(); renderDraw(); return;
   }
-  if (S.pan) { V.off = S.pan.off0 + (e.clientX - S.pan.x0) / S.pan.w * V.count; renderChart(); renderDraw(); return; }
+  if (S.pan) {
+    const dy = e.clientY - S.pan.y0;
+    V.off = S.pan.off0 + (e.clientX - S.pan.x0) / S.pan.w * V.count;
+    if (!V.auto || Math.abs(dy) > 24) { if (V.auto) { V.auto = false; S.pan.y0 = e.clientY; S.pan.c0 = V.yC; setAutoBtn(); } else V.yC = S.pan.c0 + (e.clientY - S.pan.y0) / S.pan.h * V.yR; }
+    renderChart(); renderDraw(); return;
+  }
   const d = S.draft, g = S.drag; if (!d && !g) return;
   const { p } = ptOf(e);
   if (d) { if (d.type === 'pen') d.pts.push(p); else d.pts = [d.pts[0], p]; return renderDraw(); }
@@ -532,12 +556,28 @@ window.vnxyUpdate = info => { if (!info) return toast('Aplikasi sudah versi terb
 window.vnxyStatus = msg => { if (S.update && msg) { S.dlState = msg; renderUpd(); } toast(msg); };
 
 /* ---------- event ---------- */
+function setAutoBtn() { const b = document.querySelector('[data-k="auto"]'); if (b) b.classList.toggle('on', V.auto); }
+let axDrag = null, axTap = 0;
+document.addEventListener('pointerdown', e => {
+  const ax = e.target.closest && e.target.closest('#axis'); if (!ax || !G) return;
+  e.preventDefault(); try { ax.setPointerCapture(e.pointerId); } catch (_) {}
+  const now = Date.now(); if (now - axTap < 320) { V.auto = true; axTap = 0; setAutoBtn(); renderChart(); renderDraw(); return; } axTap = now;
+  axDrag = { y0: e.clientY, r0: V.yR, c0: V.yC };
+});
+document.addEventListener('pointermove', e => {
+  if (!axDrag) return;
+  const dy = e.clientY - axDrag.y0; if (Math.abs(dy) < 3) return;
+  if (V.auto) { V.auto = false; setAutoBtn(); }
+  V.yC = axDrag.c0; V.yR = clamp(axDrag.r0 * Math.exp(dy / 160), axDrag.r0 * 0.05, axDrag.r0 * 20);
+  renderChart(); renderDraw();
+});
+document.addEventListener('pointerup', () => { axDrag = null; });
 function zoom(f) { V.count = clamp(V.count * f, 15, 400); renderChart(); renderDraw(); }
 document.addEventListener('click', e => {
   const b = e.target.closest('[data-act]'); if (!b) return;
   const k = b.dataset.k, act = b.dataset.act;
   if (act === 'theme') { S.theme = k; save(); render(); }
-  else if (act === 'tf') { if (S.tf !== k) { S.tf = k; V.off = 0; save(); render(); load(k, !!DATA[k]); schedule(); } }
+  else if (act === 'tf') { if (S.tf !== k) { S.tf = k; V.off = 0; V.auto = true; save(); render(); load(k, !!DATA[k]); schedule(); } }
   else if (act === 'ind') { S.ind = { ...S.ind, [k]: !S.ind[k] }; save(); render(); }
   else if (act === 'indAll') { const on = !(S.ind.ma20 || S.ind.ma50 || S.ind.smc || S.ind.rsi); S.ind = { ma20: on, ma50: on, smc: on, rsi: on }; save(); render(); }
   else if (act === 'toggleSet') { S.showSet = !S.showSet; render(); }
@@ -546,7 +586,7 @@ document.addEventListener('click', e => {
   else if (act === 'saveKey') { const inp = document.querySelector('[data-key="td"]'); S.tdKey = (inp ? inp.value : '').trim(); save(); inp && inp.blur(); restartData(); }
   else if (act === 'openUrl') { if (AND && AND.openUrl) AND.openUrl(k); else window.open(k, '_blank'); }
   else if (act === 'retry') { load(S.tf, false); }
-  else if (act === 'zoom') { if (k === 'in') zoom(0.8); else if (k === 'out') zoom(1.25); else { V.off = 0; renderChart(); renderDraw(); } }
+  else if (act === 'zoom') { if (k === 'in') zoom(0.8); else if (k === 'out') zoom(1.25); else if (k === 'auto') { V.auto = true; setAutoBtn(); renderChart(); renderDraw(); } else { V.off = 0; renderChart(); renderDraw(); } }
   else if (act === 'tool') {
     if (k === 'undo') { S.shapes.pop(); S.sel = null; }
     else if (k === 'trash') { if (S.shapes.length && !confirmClear()) return; S.shapes = []; S.sel = null; S.tool = 'cursor'; }
