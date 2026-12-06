@@ -23,7 +23,7 @@ async function loadTf(tf) {
       if (!r.ok) { console.log('lewati', name, r.status); continue; }
       writeFileSync(zip, Buffer.from(await r.arrayBuffer()));
     }
-    const csv = execFileSync('unzip', ['-p', zip]).toString();
+    const csv = execFileSync('unzip', ['-p', zip], { maxBuffer: 256 * 1024 * 1024 }).toString();
     for (const line of csv.split('\n')) {
       const f = line.split(','); if (f.length < 5 || isNaN(+f[0])) continue;
       let t = +f[0]; if (t > 1e14) t = Math.floor(t / 1000); // sejak 2025 data dalam mikrodetik
@@ -97,6 +97,7 @@ function backtest(v, ind, htf) {
 }
 
 const data = {}, inds = {};
+process.on('uncaughtException', e => { writeFileSync('backtest/hasil.json', JSON.stringify({ error: String(e && e.stack || e) }, null, 2)); console.error(e); process.exit(0); });
 for (const tf of Object.keys(IV)) { data[tf] = await loadTf(tf); inds[tf] = indicators(data[tf]); console.log(tf, data[tf].length, 'candle'); }
 const TFMS = { M5: 3e5, M15: 9e5, M30: 18e5, H1: 36e5, H4: 144e5, D1: 864e5 };
 const out = { dibuat: new Date().toISOString(), simbol: 'PAXG/USDT (Binance)', catatan: 'Entry di close candle sinyal. TP1 50% + SL ke entry, TP2 30% + SL ke TP1, TP3 sisa. Bila SL dan TP di candle yang sama, SL dianggap kena dulu. Tanpa spread/komisi.', hasil: {} };
