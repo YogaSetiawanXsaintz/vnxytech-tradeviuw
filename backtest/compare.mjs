@@ -29,7 +29,7 @@ else try {
   out.sumber.twelve_xauusd = pick(j.values.map(v => ({ t: Date.parse(v.datetime.replace(' ', 'T') + 'Z'), o: +v.open, h: +v.high, l: +v.low, c: +v.close })));
 } catch (e) { out.sumber.twelve_xauusd = { error: String(e) }; }
 
-// ringkasan selisih vs FXCM
+// ringkasan selisih vs FXCM (dijalankan ulang dengan API key)
 for (const [k, v] of Object.entries(out.sumber)) {
   if (!Array.isArray(v) || !v.length) continue;
   const at = v.find(x => x.utc === '21:44') || v[v.length - 1], last = v[v.length - 1];

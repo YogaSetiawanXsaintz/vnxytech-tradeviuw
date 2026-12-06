@@ -4,6 +4,9 @@ import { execFileSync } from 'node:child_process';
 import { writeFileSync, mkdirSync, existsSync } from 'node:fs';
 
 const IV = { M5: '5m', M15: '15m', M30: '30m', H1: '1h', H4: '4h', D1: '1d' };
+const TDIV = { M5: '5min', M15: '15min', M30: '30min', H1: '1h', H4: '4h', D1: '1day' };
+const TDKEY = process.env.TWELVE_DATA_KEY;
+const sleep = ms => new Promise(r => setTimeout(r, ms));
 const MONTHS = { M5: 3, M15: 6, M30: 6, H1: 12, H4: 24, D1: 72 };
 const HTF = { M5: 'M30', M15: 'H1', M30: 'H4', H1: 'H4', H4: 'D1', D1: null };
 const P = { ma1: 20, ma2: 50, rsi: 14 };
@@ -14,7 +17,25 @@ function monthsBack(n) {
   for (let k = 1; k <= n; k++) { const x = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() - k, 1)); out.unshift(x.getUTCFullYear() + '-' + String(x.getUTCMonth() + 1).padStart(2, '0')); }
   return out;
 }
+async function loadTwelve(tf) {
+  const startMs = Date.now() - MONTHS[tf] * 30.5 * 864e5, rows = [];
+  let end = new Date().toISOString().slice(0, 19).replace('T', ' ');
+  for (let page = 0; page < 8; page++) {
+    const u = `https://api.twelvedata.com/time_series?symbol=XAU/USD&interval=${TDIV[tf]}&outputsize=5000&timezone=UTC&order=DESC&end_date=${encodeURIComponent(end)}&apikey=${TDKEY}`;
+    let j; for (let a = 0; a < 3; a++) { j = await (await fetch(u)).json(); if (j.code === 429) { await sleep(65000); continue; } break; }
+    await sleep(8500); // batas gratis 8 permintaan/menit
+    if (!j.values) { console.log(tf, 'berhenti:', j.message); break; }
+    const got = j.values.map(v => ({ t: Date.parse(v.datetime.length <= 10 ? v.datetime + 'T00:00:00Z' : v.datetime.replace(' ', 'T') + 'Z'), o: +v.open, h: +v.high, l: +v.low, c: +v.close }));
+    rows.push(...got);
+    const oldest = got[got.length - 1].t;
+    if (oldest <= startMs || got.length < 5000) break;
+    end = new Date(oldest - 1000).toISOString().slice(0, 19).replace('T', ' ');
+  }
+  rows.sort((a, b) => a.t - b.t);
+  return rows.filter((r, i) => r.t >= startMs && (i === 0 || r.t !== rows[i - 1].t));
+}
 async function loadTf(tf) {
+  if (TDKEY) return loadTwelve(tf);
   const rows = [];
   for (const m of monthsBack(MONTHS[tf])) {
     const name = `PAXGUSDT-${IV[tf]}-${m}`, zip = `/tmp/bt/${name}.zip`;
@@ -100,7 +121,7 @@ const data = {}, inds = {};
 process.on('uncaughtException', e => { writeFileSync('backtest/hasil.json', JSON.stringify({ error: String(e && e.stack || e) }, null, 2)); console.error(e); process.exit(0); });
 for (const tf of Object.keys(IV)) { data[tf] = await loadTf(tf); inds[tf] = indicators(data[tf]); console.log(tf, data[tf].length, 'candle'); }
 const TFMS = { M5: 3e5, M15: 9e5, M30: 18e5, H1: 36e5, H4: 144e5, D1: 864e5 };
-const out = { dibuat: new Date().toISOString(), simbol: 'PAXG/USDT (Binance)', catatan: 'Entry di close candle sinyal. TP1 50% + SL ke entry, TP2 30% + SL ke TP1, TP3 sisa. Bila SL dan TP di candle yang sama, SL dianggap kena dulu. Tanpa spread/komisi.', hasil: {} };
+const out = { dibuat: new Date().toISOString(), simbol: TDKEY ? 'XAU/USD (Twelve Data)' : 'PAXG/USDT (Binance)', catatan: 'Entry di close candle sinyal. TP1 50% + SL ke entry, TP2 30% + SL ke TP1, TP3 sisa. Bila SL dan TP di candle yang sama, SL dianggap kena dulu. Tanpa spread/komisi.', hasil: {} };
 for (const tf of Object.keys(IV)) {
   const h = HTF[tf] ? { v: data[HTF[tf]], ind: inds[HTF[tf]], ms: TFMS[HTF[tf]] } : null;
   const { trades, from, to } = backtest(data[tf], inds[tf], h);

@@ -18,6 +18,8 @@ jobs:
         with:
           node-version: '20'
       - name: Jalankan backtest M5–D1
+        env:
+          TWELVE_DATA_KEY: ${{ secrets.TWELVE_DATA_KEY }}
         run: node backtest/run.mjs
       - name: Simpan hasil ke repo
         if: always()
@@ -26,4 +28,4 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add backtest/hasil.json
           git commit -m "Hasil backtest sinyal" || echo "tidak ada perubahan"
-          git push
+          git pull --rebase -q && git push
