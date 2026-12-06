@@ -1,0 +1,68 @@
+name: Build APK
+
+# Setiap push ke main = APK baru + rilis baru. Aplikasi di HP akan melihat rilis ini
+# dan menawarkan update.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-apk
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Cek secrets tanda tangan
+        env:
+          KS: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KP: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          if [ -z "$KS" ] || [ -z "$KP" ]; then
+            echo "::error::Secret ANDROID_KEYSTORE_BASE64 dan ANDROID_KEYSTORE_PASSWORD belum diisi. Lihat README bagian 'Sekali saja: isi secrets'."
+            exit 1
+          fi
+          echo "$KS" | base64 -d > android/release.jks
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.14.3'
+
+      - name: Build APK rilis
+        working-directory: android
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          VERSION_CODE: ${{ github.run_number }}
+          UPDATE_REPO: ${{ github.repository }}
+        run: gradle assembleRelease --no-daemon --stacktrace
+
+      - name: Siapkan file
+        run: |
+          cp android/app/build/outputs/apk/release/app-release.apk vnxytech.apk
+          rm -f android/release.jks
+
+      - name: Catatan rilis dari pesan commit
+        env:
+          MSG: ${{ github.event.head_commit.message }}
+        run: printf '%s\n' "${MSG:-Build manual}" > notes.txt
+
+      - name: Terbitkan rilis
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0.${{ github.run_number }}
+          name: vnxytech v1.0.${{ github.run_number }}
+          body_path: notes.txt
+          files: vnxytech.apk
+          make_latest: true

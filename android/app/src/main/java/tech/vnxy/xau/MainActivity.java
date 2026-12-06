@@ -1,0 +1,233 @@
+package tech.vnxy.xau;
+
+import android.app.Activity;
+import android.app.DownloadManager;
+import android.content.BroadcastReceiver;
+import android.content.Context;
+import android.content.Intent;
+import android.content.IntentFilter;
+import android.graphics.Color;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Bundle;
+import android.os.Environment;
+import android.provider.Settings;
+import android.view.View;
+import android.webkit.JavascriptInterface;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.io.BufferedReader;
+import java.io.InputStreamReader;
+import java.net.HttpURLConnection;
+import java.net.URL;
+
+/**
+ * vnxytech — WebView yang memuat web app dari assets, plus pengecek update
+ * dari GitHub Releases (repo diisi otomatis saat build lewat BuildConfig.UPDATE_REPO).
+ */
+public class MainActivity extends Activity {
+    private static final String APK_MIME = "application/vnd.android.package-archive";
+    private WebView web;
+    private long downloadId = -1;
+    private String pendingUrl = null, pendingVersion = null;
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        getWindow().setStatusBarColor(Color.parseColor("#030A1A"));
+        getWindow().setNavigationBarColor(Color.parseColor("#030A1A"));
+
+        web = new WebView(this);
+        WebSettings ws = web.getSettings();
+        ws.setJavaScriptEnabled(true);
+        ws.setDomStorageEnabled(true);
+        ws.setAllowFileAccess(true);
+        ws.setTextZoom(100);
+        web.setBackgroundColor(Color.parseColor("#030A1A"));
+        web.addJavascriptInterface(new Bridge(), "Android");
+        web.setWebViewClient(new WebViewClient() {
+            @Override
+            public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest req) {
+                Uri u = req.getUrl();
+                if ("file".equals(u.getScheme())) return false;
+                openExternal(u.toString());
+                return true;
+            }
+        });
+        setContentView(web);
+        web.loadUrl("file:///android_asset/index.html");
+
+        IntentFilter f = new IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE);
+        if (Build.VERSION.SDK_INT >= 33) registerReceiver(onDone, f, Context.RECEIVER_EXPORTED);
+        else registerReceiver(onDone, f);
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        // Setelah user mengizinkan "instal aplikasi tidak dikenal", lanjutkan unduhan yang tertunda.
+        if (pendingUrl != null && canInstall()) {
+            String u = pendingUrl, v = pendingVersion;
+            pendingUrl = null; pendingVersion = null;
+            startDownload(u, v);
+        }
+    }
+
+    @Override
+    protected void onDestroy() {
+        try { unregisterReceiver(onDone); } catch (Exception ignored) {}
+        super.onDestroy();
+    }
+
+    @Override
+    public void onBackPressed() {
+        if (web != null && web.canGoBack()) web.goBack();
+        else super.onBackPressed();
+    }
+
+    private void js(final String code) {
+        runOnUiThread(() -> { if (web != null) web.evaluateJavascript(code, null); });
+    }
+
+    private void status(String msg) {
+        js("window.vnxyStatus && window.vnxyStatus(" + JSONObject.quote(msg) + ")");
+    }
+
+    private void openExternal(String url) {
+        try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url))); } catch (Exception ignored) {}
+    }
+
+    private boolean canInstall() {
+        return Build.VERSION.SDK_INT < 26 || getPackageManager().canRequestPackageInstalls();
+    }
+
+    /** Angka build dari tag rilis, mis. "v1.0.12" -> 12 */
+    private static int buildNumber(String tag) {
+        if (tag == null) return -1;
+        String digits = tag.replaceAll(".*?(\\d+)\\D*$", "$1");
+        try { return Integer.parseInt(digits); } catch (Exception e) { return -1; }
+    }
+
+    private void checkUpdate(final boolean manual) {
+        final String repo = BuildConfig.UPDATE_REPO;
+        if (repo == null || repo.isEmpty()) {
+            if (manual) status("Alamat update belum diatur di build ini");
+            return;
+        }
+        new Thread(() -> {
+            try {
+                HttpURLConnection c = (HttpURLConnection) new URL("https://api.github.com/repos/" + repo + "/releases/latest").openConnection();
+                c.setRequestProperty("Accept", "application/vnd.github+json");
+                c.setRequestProperty("User-Agent", "vnxytech-app");
+                c.setConnectTimeout(10000);
+                c.setReadTimeout(15000);
+                if (c.getResponseCode() != 200) {
+                    if (manual) status("Belum ada rilis atau gagal cek update (" + c.getResponseCode() + ")");
+                    return;
+                }
+                StringBuilder sb = new StringBuilder();
+                try (BufferedReader r = new BufferedReader(new InputStreamReader(c.getInputStream(), "UTF-8"))) {
+                    String line; while ((line = r.readLine()) != null) sb.append(line);
+                }
+                JSONObject rel = new JSONObject(sb.toString());
+                String tag = rel.optString("tag_name");
+                String apk = null;
+                JSONArray assets = rel.optJSONArray("assets");
+                if (assets != null) for (int i = 0; i < assets.length(); i++) {
+                    JSONObject a = assets.getJSONObject(i);
+                    if (a.optString("name").endsWith(".apk")) { apk = a.optString("browser_download_url"); break; }
+                }
+                if (apk != null && buildNumber(tag) > BuildConfig.VERSION_CODE) {
+                    JSONObject info = new JSONObject();
+                    info.put("version", tag);
+                    info.put("notes", rel.optString("body", ""));
+                    info.put("url", apk);
+                    js("window.vnxyUpdate && window.vnxyUpdate(" + info.toString() + ")");
+                } else if (manual) {
+                    js("window.vnxyUpdate && window.vnxyUpdate(null)");
+                }
+            } catch (Exception e) {
+                if (manual) status("Tidak bisa cek update. Periksa koneksi internet.");
+            }
+        }).start();
+    }
+
+    private void startDownload(String url, String version) {
+        try {
+            DownloadManager dm = (DownloadManager) getSystemService(DOWNLOAD_SERVICE);
+            DownloadManager.Request rq = new DownloadManager.Request(Uri.parse(url))
+                    .setTitle("vnxytech " + version)
+                    .setDescription("Mengunduh update aplikasi")
+                    .setMimeType(APK_MIME)
+                    .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+                    .setDestinationInExternalFilesDir(this, Environment.DIRECTORY_DOWNLOADS, "vnxytech-" + version + ".apk");
+            downloadId = dm.enqueue(rq);
+            status("Mengunduh update…");
+        } catch (Exception e) {
+            status("Unduhan gagal, membuka browser…");
+            openExternal(url);
+        }
+    }
+
+    private final BroadcastReceiver onDone = new BroadcastReceiver() {
+        @Override
+        public void onReceive(Context ctx, Intent intent) {
+            long id = intent.getLongExtra(DownloadManager.EXTRA_DOWNLOAD_ID, -1);
+            if (id != downloadId) return;
+            DownloadManager dm = (DownloadManager) getSystemService(DOWNLOAD_SERVICE);
+            Uri uri = dm.getUriForDownloadedFile(id);
+            if (uri == null) { status("Unduhan gagal. Coba lagi."); return; }
+            status("Membuka pemasang…");
+            Intent i = new Intent(Intent.ACTION_VIEW);
+            i.setDataAndType(uri, APK_MIME);
+            i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+            try { startActivity(i); } catch (Exception e) { status("Buka file update dari notifikasi unduhan."); }
+        }
+    };
+
+    /** Dipanggil dari JavaScript sebagai window.Android */
+    public class Bridge {
+        @JavascriptInterface public String getVersionName() { return "v" + BuildConfig.VERSION_NAME; }
+        @JavascriptInterface public int getVersionCode() { return BuildConfig.VERSION_CODE; }
+        @JavascriptInterface public void checkUpdate(boolean manual) { MainActivity.this.checkUpdate(manual); }
+        @JavascriptInterface public void openUrl(String url) { openExternal(url); }
+
+        @JavascriptInterface
+        public void setBarColor(final String hex, final boolean light) {
+            runOnUiThread(() -> {
+                try {
+                    int c = Color.parseColor(hex);
+                    getWindow().setStatusBarColor(c);
+                    getWindow().setNavigationBarColor(c);
+                    if (Build.VERSION.SDK_INT >= 23) {
+                        View d = getWindow().getDecorView();
+                        int flags = d.getSystemUiVisibility();
+                        flags = light ? (flags | View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR) : (flags & ~View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR);
+                        d.setSystemUiVisibility(flags);
+                    }
+                } catch (Exception ignored) {}
+            });
+        }
+
+        @JavascriptInterface
+        public void downloadUpdate(final String url, final String version) {
+            runOnUiThread(() -> {
+                if (!canInstall()) {
+                    pendingUrl = url; pendingVersion = version;
+                    status("Izinkan vnxytech memasang update, lalu kembali ke aplikasi");
+                    try {
+                        startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + getPackageName())));
+                    } catch (Exception e) { openExternal(url); }
+                    return;
+                }
+                startDownload(url, version);
+            });
+        }
+    }
+}
