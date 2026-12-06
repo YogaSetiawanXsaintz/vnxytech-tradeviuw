@@ -32,6 +32,9 @@ jobs:
           fi
           echo "$KS" | base64 -d > android/release.jks
 
+      - name: Kemas akurasi backtest
+        run: node -e "const fs=require('fs');fs.writeFileSync('web/akurasi.js','window.VNXY_ACC='+fs.readFileSync('backtest/hasil.json','utf8').trim()+';\n')"
+
       - uses: actions/setup-java@v4
         with:
           distribution: temurin

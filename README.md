@@ -2,22 +2,19 @@
 
 **One step to the next step.**
 
-Aplikasi Android (APK) sinyal XAU/USD:
-- Sinyal BUY / SELL otomatis dari candle yang sudah tutup, dikonfirmasi tren timeframe lebih tinggi
-- Saran Entry, Stop Loss, dan Take Profit 1–3 (berbasis ATR dan swing, R:R 1:3), lengkap dengan pips
-- Pemantau posisi: info TP tercapai, geser SL ke entry, cut profit, cut loss, harga bergerak tiba-tiba, CHoCH berbalik, momentum melemah
-- Notifikasi Android untuk setiap peringatan
-- Tabel sinyal 7 timeframe (M1–D1), alasan sinyal, support/resistance, riwayat sinyal
-- Periode MA dan RSI bisa diubah, 7 tema warna, cek update otomatis
+Aplikasi Android (APK) sinyal XAU/USD, desain Kartu Bersih:
+- Sinyal BUY / SELL dari candle tutup (M5–D1), dikonfirmasi tren timeframe lebih tinggi
+- Saran Entry, Stop Loss, TP1–TP3 (cut 50% / 30% / sisa) dalam harga dan pips
+- Info cut profit, cut loss, TP tercapai, harga bergerak tiba-tiba, CHoCH berbalik + notifikasi Android
+- Akurasi historis per timeframe dari backtest (`backtest/hasil.json`)
+- Tab Sinyal · Riwayat · Atur, 7 tema warna, periode MA/RSI bisa diubah, cek update otomatis
 
 > Sinyal dibuat dari aturan indikator, bukan saran investasi.
 
 ## Sumber data
 
-- **PAXG/USDT · Binance** (bawaan). PAXG adalah token emas: 1 PAXG = 1 troy ons emas. Gratis tanpa daftar, update tiap 3 detik.
-- **XAU/USD · Twelve Data**. Harga spot XAU/USD asli. Perlu API key gratis dari twelvedata.com (800 kredit/hari), update tiap 3 menit. Isi di **Pengaturan**.
-
-FXCM sudah menghentikan API publiknya (ForexConnect/REST), jadi tidak dipakai.
+- **XAU/USD · Twelve Data** (utama). Selisih dengan FXCM saat dibandingkan: +67 s/d +113 pips (`backtest/banding.json`). API key gratis diisi sekali di menu **Atur** dan hanya tersimpan di HP. Update tiap 75 detik; M15–H4 dirangkai dari candle M5 supaya hemat kuota.
+- **PAXG/USDT · Binance** (cadangan tanpa API key). Selisih dengan FXCM sekitar −1.400 s/d −2.100 pips, jangan dipakai untuk angka trading.
 
 ## Unduh APK
 
