@@ -13,8 +13,8 @@ button{font-family:inherit;cursor:pointer;color:var(--text)}
 .px{margin-top:6px}
 .pxr{display:flex;align-items:baseline;gap:10px;margin-top:2px}
 .pxv{font-size:38px;font-weight:600;letter-spacing:-.02em}
-.seg{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));background:var(--panel);border-radius:12px;padding:4px}
-.seg button{height:40px;border:0;background:transparent;color:var(--muted);font-size:13px;font-weight:600;border-radius:9px}
+.seg{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));background:var(--panel);border-radius:12px;padding:4px}
+.seg button{height:40px;border:0;background:transparent;color:var(--muted);font-size:12px;padding:0;font-weight:600;border-radius:9px}
 .seg button.on{background:var(--acc);color:var(--onAcc)}
 .card{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:18px}
 .crow{display:flex;justify-content:space-between;align-items:center;gap:8px}
@@ -49,7 +49,7 @@ button{font-family:inherit;cursor:pointer;color:var(--text)}
 .atx span{color:var(--muted);font-size:12px}
 .atm{font-size:11px;color:var(--muted);white-space:nowrap}
 .hrow{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:11px 0;border-top:1px solid var(--line);font-size:14px}
-.accg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.accg{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
 .accc{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px;display:flex;flex-direction:column;gap:2px}
 .accc b{font-size:17px}
 .themes{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}

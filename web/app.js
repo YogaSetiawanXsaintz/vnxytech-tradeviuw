@@ -12,15 +12,15 @@ const THEMES = {
   white:  { label: 'White',  bg: '#F3F5FA', panel: '#FFFFFF', sunk: '#F3F5FA', line: '#DCE2EE', text: '#0E1424', muted: '#525D75', accent: '#1F4FFF', onAcc: '#FFFFFF' },
   dark:   { label: 'Dark',   bg: '#0A0A0C', panel: '#151518', sunk: '#0A0A0C', line: '#2A2A31', text: '#EDEDF0', muted: '#9C9CA6', accent: '#E8E8EC', onAcc: '#0A0A0C' }
 };
-const TFS = ['M5', 'M15', 'M30', 'H1', 'H4', 'D1'];
-const TFMS = { M5: 3e5, M15: 9e5, M30: 18e5, H1: 36e5, H4: 144e5, D1: 864e5 };
-const HTF = { M5: 'M30', M15: 'H1', M30: 'H4', H1: 'H4', H4: 'D1', D1: null };
-const BN_IV = { M5: '5m', M15: '15m', M30: '30m', H1: '1h', H4: '4h', D1: '1d' };
+const TFS = ['M1', 'M5', 'M15', 'M30', 'H1', 'H4', 'D1'];
+const TFMS = { M1: 6e4, M5: 3e5, M15: 9e5, M30: 18e5, H1: 36e5, H4: 144e5, D1: 864e5 };
+const HTF = { M1: 'M15', M5: 'M30', M15: 'H1', M30: 'H4', H1: 'H4', H4: 'D1', D1: null };
+const BN_IV = { M1: '1m', M5: '5m', M15: '15m', M30: '30m', H1: '1h', H4: '4h', D1: '1d' };
 const DEF_PER = { ma1: '20', ma2: '50', rsi: '14' };
 const CONFIG = window.VNXY_CONFIG || {};
 const ACC = window.VNXY_ACC || null; // hasil backtest yang ikut dikemas saat build
 const SOURCES = {
-  twelve:  { label: 'XAU/USD · Twelve Data', short: 'XAU/USD', note: 'Harga spot XAU/USD, paling dekat dengan FXCM (sekitar 61 pips saat dibandingkan). Update tiap 75 detik untuk menghemat kuota gratis 800 kredit/hari.' },
+  twelve:  { label: 'XAU/USD · Twelve Data', short: 'XAU/USD', note: 'Harga spot XAU/USD, paling dekat dengan FXCM (+67 s/d +113 pips saat dibandingkan). Update tiap 75 detik (M1: tiap 30 detik) untuk menghemat kuota gratis 800 kredit/hari.' },
   binance: { label: 'PAXG/USDT · Binance', short: 'PAXG/USDT', note: 'Cadangan tanpa API key. Harganya bisa selisih 1.500–2.100 pips dari FXCM, jangan dipakai untuk angka entry/SL/TP.' }
 };
 
@@ -127,14 +127,20 @@ function aggregate(c, ms) {
 const setData = (tf, c, err) => { const d = DATA[tf] || (DATA[tf] = { c: [], ver: 0 }); if (c) { d.c = c; d.err = null; d.at = Date.now(); } if (err) d.err = err; d.src = effSrc(); d.ver++; };
 
 /* Twelve Data hemat kredit: M5 (5000 candle) jadi dasar M15–H4, D1 diambil terpisah. */
-const TW = { base: [], day: [], dayAt: 0 };
+const TW = { base: [], baseAt: 0, day: [], dayAt: 0, m1: [] };
 async function loadTwelve(full) {
+  if (S.tf === 'M1') { // M1 diambil sendiri, hanya saat dipilih (lebih boros kuota)
+    try { if (full || TW.m1.length < 100) TW.m1 = await fetchTwelve('1min', 1000); else merge(TW.m1, await fetchTwelve('1min', 3));
+      if (TW.m1.length > 1300) TW.m1.splice(0, TW.m1.length - 1000); setData('M1', TW.m1.slice()); }
+    catch (e) { setData('M1', null, e.message); }
+  }
   try {
-    if (full || TW.base.length < 100) TW.base = await fetchTwelve('5min', 5000); else merge(TW.base, await fetchTwelve('5min', 3));
+    const needBase = full || TW.base.length < 100 || S.tf !== 'M1' || Date.now() - TW.baseAt > 5 * 6e4;
+    if (needBase) { if (full || TW.base.length < 100) TW.base = await fetchTwelve('5min', 5000); else merge(TW.base, await fetchTwelve('5min', 3)); TW.baseAt = Date.now(); }
     if (TW.base.length > 5400) TW.base.splice(0, TW.base.length - 5000);
     setData('M5', TW.base.slice());
     ['M15', 'M30', 'H1', 'H4'].forEach(tf => setData(tf, aggregate(TW.base, TFMS[tf])));
-  } catch (e) { TFS.filter(t => t !== 'D1').forEach(tf => setData(tf, null, e.message)); }
+  } catch (e) { TFS.filter(t => t !== 'D1' && t !== 'M1').forEach(tf => setData(tf, null, e.message)); }
   if (full || !TW.day.length || Date.now() - TW.dayAt > 30 * 6e4) {
     try { const rows = await fetchTwelve('1day', full || !TW.day.length ? 300 : 3); if (full || !TW.day.length) TW.day = rows; else merge(TW.day, rows); TW.dayAt = Date.now(); setData('D1', TW.day.slice()); }
     catch (e) { setData('D1', null, e.message); }
@@ -155,8 +161,8 @@ async function refresh(full) {
   finally { busyLoad = false; }
   evaluate(); if (!typing()) render(); else renderPending = true;
 }
-function schedule() { clearTimeout(pollT); pollT = setTimeout(async () => { if (!document.hidden) await refresh(false); schedule(); }, effSrc() === 'twelve' ? 75000 : 5000); }
-function restartData() { Object.keys(DATA).forEach(k => delete DATA[k]); TW.base = []; TW.day = []; render(); refresh(true).then(schedule); }
+function schedule() { clearTimeout(pollT); pollT = setTimeout(async () => { if (!document.hidden) await refresh(false); schedule(); }, effSrc() === 'twelve' ? (S.tf === 'M1' ? 30000 : 75000) : 5000); }
+function restartData() { Object.keys(DATA).forEach(k => delete DATA[k]); TW.base = []; TW.day = []; TW.m1 = []; render(); refresh(true).then(schedule); }
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { refresh(false); schedule(); } });
 const typing = () => { const a = document.activeElement; return a && a.tagName === 'INPUT'; };
 let renderPending = false;
@@ -403,7 +409,7 @@ document.addEventListener('click', e => {
   const k = b.dataset.k, act = b.dataset.act;
   if (act === 'tab') { S.tab = k; render(); window.scrollTo(0, 0); }
   else if (act === 'theme') { S.theme = k; save(); render(); }
-  else if (act === 'tf') { if (S.tf !== k) { S.tf = k; save(); evaluate(); render(); if (effSrc() === 'binance') refresh(false); } }
+  else if (act === 'tf') { if (S.tf !== k) { S.tf = k; save(); evaluate(); render(); if (effSrc() === 'binance' || k === 'M1') refresh(false); schedule(); } }
   else if (act === 'src') { if (S.src !== k) { S.src = k; save(); restartData(); } }
   else if (act === 'saveKey') { const inp = document.querySelector('[data-key="td"]'); S.tdKey = (inp ? inp.value : '').trim(); save(); if (inp) inp.blur(); restartData(); toast('Memuat ulang data…'); }
   else if (act === 'openUrl') { if (AND && AND.openUrl) AND.openUrl(k); else window.open(k, '_blank'); }

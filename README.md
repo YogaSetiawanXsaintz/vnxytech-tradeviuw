@@ -3,7 +3,7 @@
 **One step to the next step.**
 
 Aplikasi Android (APK) sinyal XAU/USD, desain Kartu Bersih:
-- Sinyal BUY / SELL dari candle tutup (M5–D1), dikonfirmasi tren timeframe lebih tinggi
+- Sinyal BUY / SELL dari candle tutup (M1–D1), dikonfirmasi tren timeframe lebih tinggi
 - Saran Entry, Stop Loss, TP1–TP3 (cut 50% / 30% / sisa) dalam harga dan pips
 - Info cut profit, cut loss, TP tercapai, harga bergerak tiba-tiba, CHoCH berbalik + notifikasi Android
 - Akurasi historis per timeframe dari backtest (`backtest/hasil.json`)
