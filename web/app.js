@@ -67,8 +67,23 @@ function fmtLeft(ms) { if (ms < 0) ms = 0; const s = Math.floor(ms / 1000), h = 
 function tick() {
   const now = new Date(), d = DATA[S.tf], ct = d && d.c.length ? d.c[d.c.length - 1].t + TFMS[S.tf] : null;
   const a = $('#clock'); if (a) a.textContent = HARI[now.getDay()] + ', ' + now.getDate() + ' ' + BULAN[now.getMonth()] + ' · ' + pad2(now.getHours()) + ':' + pad2(now.getMinutes()) + ':' + pad2(now.getSeconds());
-  const b = $('#cdown'); if (b) b.textContent = ct ? (ct - now > 0 ? 'tutup dalam ' + fmtLeft(ct - now) : 'menunggu candle baru') : '';
+  const b = $('#cdown'); if (b) b.textContent = !marketOpen(now) ? 'pasar tutup' : ct ? (ct - now > 0 ? 'tutup dalam ' + fmtLeft(ct - now) : 'menunggu candle baru') : '';
+  const o = $('#opencd'); if (o) { const t = nextOpen(); o.textContent = fmtLeft(t - now); if (marketOpen(now)) render(); }
 }
+/* Jam pasar emas (waktu New York): buka Minggu 18:00, tutup Jumat 17:00, jeda harian 17:00–18:00. */
+const NYF = (() => { try { return new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', weekday: 'short', hour: 'numeric', minute: 'numeric', hourCycle: 'h23' }); } catch (e) { return null; } })();
+function marketOpen(d) {
+  d = d || new Date();
+  let wd, h;
+  if (NYF) { const p = {}; NYF.formatToParts(d).forEach(x => { p[x.type] = x.value; }); wd = p.weekday; h = (+p.hour) % 24; }
+  else { const u = new Date(d.getTime() - 5 * 36e5); wd = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][u.getUTCDay()]; h = u.getUTCHours(); }
+  if (wd === 'Sat') return false;
+  if (wd === 'Sun') return h >= 18;
+  if (wd === 'Fri') return h < 17;
+  return h !== 17;
+}
+function nextOpen() { let t = Math.ceil(Date.now() / 6e4) * 6e4; for (let k = 0; k < 4 * 24 * 60 && !marketOpen(new Date(t)); k++) t += 6e4; return t; }
+const fmtOpen = t => { const d = new Date(t); return HARI[d.getDay()] + ' ' + pad2(d.getHours()) + ':' + pad2(d.getMinutes()) + ' WIB'; };
 setInterval(tick, 1000);
 
 /* ---------- jaringan ---------- */
@@ -209,8 +224,10 @@ function closeSignal(s, price, reason) {
 }
 function evaluate() {
   const A = getA(S.tf); if (!A) return;
+  if (!marketOpen()) { save(); return; } // pasar emas tutup: sinyal & peringatan dijeda
   const H = HTF[S.tf] ? getA(HTF[S.tf]) : null;
   const key = sigKey(), price = A.live.c, live = A.live;
+  if (Date.now() - live.t > 3 * TFMS[S.tf] + 10 * 6e4) { save(); return; } // data basi, jangan buat sinyal
   let s = S.sigs[key];
   if (s && s.status === 'aktif') {
     const d = s.dir, prog = (price - s.entry) * d, R = s.R, f = s.flags, nm = d > 0 ? 'BUY' : 'SELL';
@@ -273,7 +290,15 @@ function tabSignal() {
   const A = getA(S.tf), s = S.sigs[sigKey()], { UP, DN, NEU } = C;
   const dots = A ? A.parts.map(p => { const c = p.v > 0 ? UP : p.v < 0 ? DN : NEU; return `<span class="pt" style="color:${c};border-color:${c}55">${p.v > 0 ? '▲' : p.v < 0 ? '▼' : '•'} ${p.label}${p.info ? ' ' + p.info : ''}</span>`; }).join('') : '';
   let card;
-  if (!A) { const d = DATA[S.tf]; card = `<section class="card"><div class="muted">${d && d.err ? 'Gagal memuat: ' + esc(d.err) : 'Memuat data ' + S.tf + '…'}</div>${d && d.err ? '<button type="button" class="btn" data-act="retry" style="margin-top:12px">Coba lagi</button>' : ''}</section>`; }
+  if (!marketOpen()) {
+    const t = nextOpen(), act = s && s.status === 'aktif';
+    card = `<section class="card">
+      <div class="crow"><div class="cl"><span class="big" style="color:${NEU}">PASAR TUTUP</span></div></div>
+      <p class="note">Pasar emas buka lagi <b style="color:var(--text)">${fmtOpen(t)}</b>, dalam <b class="mono" id="opencd" style="color:var(--acc)">${fmtLeft(t - Date.now())}</b>. Selama tutup, sinyal baru dan peringatan dijeda supaya tidak ada sinyal palsu.</p>
+      ${act ? `<div class="adv"><b>Posisi ${s.dir > 0 ? 'BUY' : 'SELL'} ${s.tf} masih tercatat.</b> Entry ${fmt(s.entry)} · SL ${fmt(s.sl)} · TP1 ${fmt(s.tp1)}. Waspadai gap harga saat pasar buka.</div>` : ''}
+      ${A ? `<div class="muted s12" style="margin-top:12px">Harga terakhir ${fmt(A.live.c)}${effSrc() === 'binance' ? ' (PAXG tetap bergerak di akhir pekan, abaikan)' : ''}</div>` : ''}
+    </section>`;
+  } else if (!A) { const d = DATA[S.tf]; card = `<section class="card"><div class="muted">${d && d.err ? 'Gagal memuat: ' + esc(d.err) : 'Memuat data ' + S.tf + '…'}</div>${d && d.err ? '<button type="button" class="btn" data-act="retry" style="margin-top:12px">Coba lagi</button>' : ''}</section>`; }
   else if (!s || s.status !== 'aktif') {
     const strength = Math.abs(A.score);
     card = `<section class="card">
