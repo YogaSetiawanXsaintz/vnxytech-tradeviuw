@@ -1,20 +1,34 @@
 {
-  "dibuat": "2026-12-06T22:07:28.460Z",
+  "dibuat": "2026-12-06T22:31:13.558Z",
   "simbol": "XAU/USD (Twelve Data)",
   "catatan": "Entry di close candle sinyal. TP1 50% + SL ke entry, TP2 30% + SL ke TP1, TP3 sisa. Bila SL dan TP di candle yang sama, SL dianggap kena dulu. Tanpa spread/komisi.",
   "hasil": {
+    "M1": {
+      "dari": "2026-11-09",
+      "sampai": "2026-12-06",
+      "sinyal": 3948,
+      "winrate": 12.5,
+      "impas": 0,
+      "kalah": 3456,
+      "tp1_tercapai": 12.1,
+      "tp3_tercapai": 3.2,
+      "kena_sl_penuh": 10.3,
+      "rata_R": -0.39,
+      "total_R": -1540.3,
+      "profit_factor": 0.25
+    },
     "M5": {
       "dari": "2026-09-06",
       "sampai": "2026-12-06",
-      "sinyal": 2501,
+      "sinyal": 2500,
       "winrate": 16.2,
       "impas": 0,
-      "kalah": 2096,
+      "kalah": 2095,
       "tp1_tercapai": 15.5,
       "tp3_tercapai": 4.3,
       "kena_sl_penuh": 12.8,
       "rata_R": -0.286,
-      "total_R": -715.3,
+      "total_R": -714.8,
       "profit_factor": 0.37
     },
     "M15": {
@@ -34,16 +48,16 @@
     "M30": {
       "dari": "2026-06-08",
       "sampai": "2026-12-06",
-      "sinyal": 450,
-      "winrate": 39.6,
+      "sinyal": 451,
+      "winrate": 39.5,
       "impas": 0,
-      "kalah": 272,
-      "tp1_tercapai": 38.9,
+      "kalah": 273,
+      "tp1_tercapai": 38.8,
       "tp3_tercapai": 11.1,
-      "kena_sl_penuh": 34,
+      "kena_sl_penuh": 34.1,
       "rata_R": -0.038,
-      "total_R": -17,
-      "profit_factor": 0.92
+      "total_R": -17.2,
+      "profit_factor": 0.91
     },
     "H1": {
       "dari": "2025-12-09",
