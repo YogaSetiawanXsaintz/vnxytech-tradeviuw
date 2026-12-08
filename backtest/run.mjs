@@ -7,7 +7,7 @@ const IV = { M1: '1m', M5: '5m', M15: '15m', M30: '30m', H1: '1h', H4: '4h', D1:
 const TDIV = { M1: '1min', M5: '5min', M15: '15min', M30: '30min', H1: '1h', H4: '4h', D1: '1day' };
 const TDKEY = process.env.TWELVE_DATA_KEY;
 const sleep = ms => new Promise(r => setTimeout(r, ms));
-const MONTHS = { M1: 1, M5: 3, M15: 6, M30: 6, H1: 12, H4: 24, D1: 72 };
+const MONTHS = { M1: 2, M5: 3, M15: 6, M30: 6, H1: 12, H4: 24, D1: 72 };
 const HTF = { M1: 'M15', M5: 'M30', M15: 'H1', M30: 'H4', H1: 'H4', H4: 'D1', D1: null };
 const P = { ma1: 20, ma2: 50, rsi: 14 };
 mkdirSync('/tmp/bt', { recursive: true });
@@ -83,10 +83,11 @@ function indicators(v) {
     const rr = r[i], e = lastEvAt[i] && lastEvAt[i].b >= i - 20 ? lastEvAt[i].d : 0;
     return trend[i] + (macd[i] - sg[i] > 0 ? 1 : -1) + (rr == null ? 0 : rr > 70 || rr < 30 ? 0 : rr >= 50 ? 1 : -1) + e;
   });
-  return { trend, score, atr };
+  const hist = macd.map((x, i) => x - sg[i]);
+  return { trend, score, atr, hist, lastEvAt };
 }
 
-function backtest(v, ind, htf) {
+function backtest(v, ind, htf, early) {
   const res = []; let pos = null; let hk = 0;
   const htfTrendAt = t => { if (!htf) return 0; while (hk + 1 < htf.v.length && htf.v[hk + 1].t + htf.ms <= t) hk++; return htf.v[hk].t + htf.ms <= t ? htf.ind.trend[hk] : 0; };
   const ms = v[1].t - v[0].t;
@@ -102,6 +103,16 @@ function backtest(v, ind, htf) {
         if (prog >= 2 * pos.R && pos.stage < 2) { pos.stage = 2; pos.realR += 0.3 * 2; pos.open -= 0.3; pos.sl = pos.entry + d * pos.R; }
         if (prog >= 3 * pos.R) { close(pos, pos.entry + d * 3 * pos.R, 'TP3'); pos = null; }
       }
+      if (pos && early) { // cut sebelum TP kalau harga berbalik (sama dengan aplikasi)
+        const d2 = pos.dir; pos.peak = Math.max(pos.peak || 0, ((d2 > 0 ? b.h : b.l) - pos.entry) * d2);
+        const prog = (b.c - pos.entry) * d2, R = pos.R;
+        const give = pos.peak >= 0.5 * R && prog <= 0.65 * pos.peak;
+        const two = d2 > 0 ? (b.c < b.o && v[i - 1].c < v[i - 1].o) : (b.c > b.o && v[i - 1].c > v[i - 1].o);
+        const mac = ind.hist[i] * d2 < 0, ev = ind.lastEvAt[i], cho = !!(ev && ev.d === -d2 && ev.b >= i - 2);
+        const n = (give ? 1 : 0) + (two ? 1 : 0) + (mac ? 1 : 0) + (cho ? 1 : 0);
+        if (prog > 0 && (give || n >= 3)) { close(pos, b.c, 'Cut profit'); pos = null; }
+        else if (prog < 0 && n >= 3) { close(pos, b.c, 'Cut loss awal'); pos = null; }
+      }
     }
     // sinyal baru dari candle i yang sudah tutup
     const sc = ind.score[i], tr = ind.trend[i], ht = htfTrendAt(b.t + ms);
@@ -111,7 +122,7 @@ function backtest(v, ind, htf) {
       const atr = ind.atr[i] || (b.h - b.l), lo = Math.min(...v.slice(i - 9, i + 1).map(x => x.l)), hi = Math.max(...v.slice(i - 9, i + 1).map(x => x.h));
       let sl = want > 0 ? Math.min(b.c - atr, lo - 0.2 * atr) : Math.max(b.c + atr, hi + 0.2 * atr);
       sl = want > 0 ? Math.max(sl, b.c - 2.5 * atr) : Math.min(sl, b.c + 2.5 * atr);
-      pos = { dir: want, t: b.t, entry: b.c, sl, R: Math.abs(b.c - sl), stage: 0, open: 1, realR: 0, tp1: false };
+      pos = { dir: want, t: b.t, entry: b.c, sl, R: Math.abs(b.c - sl), stage: 0, open: 1, realR: 0, tp1: false, peak: 0 };
     }
   }
   return { trades: res, from: v[60].t, to: v[v.length - 1].t };
@@ -122,17 +133,25 @@ process.on('uncaughtException', e => { writeFileSync('backtest/hasil.json', JSON
 for (const tf of Object.keys(IV)) { data[tf] = await loadTf(tf); inds[tf] = indicators(data[tf]); console.log(tf, data[tf].length, 'candle'); }
 const TFMS = { M1: 6e4, M5: 3e5, M15: 9e5, M30: 18e5, H1: 36e5, H4: 144e5, D1: 864e5 };
 const out = { dibuat: new Date().toISOString(), simbol: TDKEY ? 'XAU/USD (Twelve Data)' : 'PAXG/USDT (Binance)', catatan: 'Entry di close candle sinyal. TP1 50% + SL ke entry, TP2 30% + SL ke TP1, TP3 sisa. Bila SL dan TP di candle yang sama, SL dianggap kena dulu. Tanpa spread/komisi.', hasil: {} };
-for (const tf of Object.keys(IV)) {
-  const h = HTF[tf] ? { v: data[HTF[tf]], ind: inds[HTF[tf]], ms: TFMS[HTF[tf]] } : null;
-  const { trades, from, to } = backtest(data[tf], inds[tf], h);
+function ringkas(trades, from, to) {
   const n = trades.length, win = trades.filter(t => t.realR > 0.001).length, be = trades.filter(t => Math.abs(t.realR) <= 0.001).length;
   const tp1 = trades.filter(t => t.tp1).length, fullSL = trades.filter(t => t.why === 'Stop Loss').length, tp3 = trades.filter(t => t.why === 'TP3').length;
+  const cutP = trades.filter(t => t.why === 'Cut profit').length, cutL = trades.filter(t => t.why === 'Cut loss awal').length;
   const gp = trades.filter(t => t.realR > 0).reduce((a, t) => a + t.realR, 0), gl = -trades.filter(t => t.realR < 0).reduce((a, t) => a + t.realR, 0);
   const totR = trades.reduce((a, t) => a + t.realR, 0);
-  out.hasil[tf] = { dari: new Date(from).toISOString().slice(0, 10), sampai: new Date(to).toISOString().slice(0, 10), sinyal: n,
+  return { dari: new Date(from).toISOString().slice(0, 10), sampai: new Date(to).toISOString().slice(0, 10), sinyal: n,
     winrate: n ? +(win / n * 100).toFixed(1) : 0, impas: be, kalah: n - win - be, tp1_tercapai: n ? +(tp1 / n * 100).toFixed(1) : 0,
     tp3_tercapai: n ? +(tp3 / n * 100).toFixed(1) : 0, kena_sl_penuh: n ? +(fullSL / n * 100).toFixed(1) : 0,
+    cut_profit: n ? +(cutP / n * 100).toFixed(1) : 0, cut_loss_awal: n ? +(cutL / n * 100).toFixed(1) : 0,
     rata_R: n ? +(totR / n).toFixed(3) : 0, total_R: +totR.toFixed(1), profit_factor: gl ? +(gp / gl).toFixed(2) : null };
-  console.log(tf, out.hasil[tf]);
+}
+out.hasil_cut = {};
+out.catatan_cut = 'Mode cut awal: tutup di close candle bila posisi untung dan profit turun 35% dari puncak (puncak minimal 0,5R) atau 3 dari 4 tanda berbalik menyala; bila rugi dan 3 dari 4 tanda menyala.';
+for (const tf of Object.keys(IV)) {
+  const h = HTF[tf] ? { v: data[HTF[tf]], ind: inds[HTF[tf]], ms: TFMS[HTF[tf]] } : null;
+  const r1 = backtest(data[tf], inds[tf], h, false), r2 = backtest(data[tf], inds[tf], h, true);
+  out.hasil[tf] = ringkas(r1.trades, r1.from, r1.to);
+  out.hasil_cut[tf] = ringkas(r2.trades, r2.from, r2.to);
+  console.log(tf, 'lama', out.hasil[tf].winrate, out.hasil[tf].profit_factor, '| cut', out.hasil_cut[tf].winrate, out.hasil_cut[tf].profit_factor);
 }
 writeFileSync('backtest/hasil.json', JSON.stringify(out, null, 2) + '\n');
