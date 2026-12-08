@@ -1,5 +1,5 @@
 'use strict';
-/* vnxytech · Sinyal XAU/USD
+/* vnxytech · Sinyal XAU/USD M1 (scalping)
    Sumber utama: Twelve Data XAU/USD (dekat dengan harga FXCM). Cadangan: PAXG/USDT Binance.
    Sinyal dibuat dari aturan indikator, bukan saran investasi. */
 
@@ -12,38 +12,33 @@ const THEMES = {
   white:  { label: 'White',  bg: '#F3F5FA', panel: '#FFFFFF', sunk: '#F3F5FA', line: '#DCE2EE', text: '#0E1424', muted: '#525D75', accent: '#1F4FFF', onAcc: '#FFFFFF' },
   dark:   { label: 'Dark',   bg: '#0A0A0C', panel: '#151518', sunk: '#0A0A0C', line: '#2A2A31', text: '#EDEDF0', muted: '#9C9CA6', accent: '#E8E8EC', onAcc: '#0A0A0C' }
 };
-const TFS = ['M1', 'M5', 'M15', 'M30', 'H1', 'H4', 'D1'];
-const TFMS = { M1: 6e4, M5: 3e5, M15: 9e5, M30: 18e5, H1: 36e5, H4: 144e5, D1: 864e5 };
-const HTF = { M1: 'M15', M5: 'M30', M15: 'H1', M30: 'H4', H1: 'H4', H4: 'D1', D1: null };
-const BN_IV = { M1: '1m', M5: '5m', M15: '15m', M30: '30m', H1: '1h', H4: '4h', D1: '1d' };
+const TF = 'M1', HTF = 'M15';
+const TFMS = { M1: 6e4, M15: 9e5 };
+const BN_IV = { M1: '1m', M15: '15m' };
+const TD_IV = { M1: '1min', M15: '15min' };
 const DEF_PER = { ma1: '20', ma2: '50', rsi: '14' };
-const CONFIG = window.VNXY_CONFIG || {};
 const ACC = window.VNXY_ACC || null; // hasil backtest yang ikut dikemas saat build
 const SOURCES = {
-  twelve:  { label: 'XAU/USD · Twelve Data', short: 'XAU/USD', note: 'Harga spot XAU/USD, paling dekat dengan FXCM (+67 s/d +113 pips saat dibandingkan). Update tiap 75 detik (M1: tiap 30 detik) untuk menghemat kuota gratis 800 kredit/hari.' },
+  twelve:  { label: 'XAU/USD · Twelve Data', short: 'XAU/USD', note: 'Harga spot XAU/USD, paling dekat dengan FXCM (+67 s/d +113 pips saat dibandingkan). M1 diperbarui tiap 45 detik, M15 tiap 5 menit, supaya kuota gratis 800 kredit/hari cukup sekitar 8 jam.' },
   binance: { label: 'PAXG/USDT · Binance', short: 'PAXG/USDT', note: 'Cadangan tanpa API key. Harganya bisa selisih 1.500–2.100 pips dari FXCM, jangan dipakai untuk angka entry/SL/TP.' }
 };
+const LOT_PIP = 0.01; // 0,01 lot XAU/USD = 1 ons, 1 pip (0,01) = $0,01
 
 const ICON = (p, s = 18) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${p}</svg>`;
-const IC = {
-  sig: '<path d="M3 12h4l3-8 4 16 3-8h4"/>', hist: '<path d="M12 8v4l3 2"/><circle cx="12" cy="12" r="9"/>',
-  set: '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/>',
-  bell: '<path d="M6 8a6 6 0 0112 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 003.4 0"/>', chev: '<path d="M9 6l6 6-6 6"/>'
-};
+const IC = { bell: '<path d="M6 8a6 6 0 0112 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 003.4 0"/>', back: '<path d="M15 6l-6 6 6 6"/>' };
 
 /* ---------- state ---------- */
 const load_ = k => { try { return JSON.parse(localStorage.getItem(k) || '{}'); } catch (e) { return {}; } };
-const saved = load_('vnxy4'), prev3 = load_('vnxy3');
+const saved = load_('vnxy5'), prev = load_('vnxy4');
 const S = Object.assign({
-  theme: prev3.theme && THEMES[prev3.theme] ? prev3.theme : 'gold', tf: TFS.includes(prev3.tf) ? prev3.tf : 'H1', per: prev3.per || { ...DEF_PER },
-  src: 'twelve', tdKey: prev3.tdKey || '', sigs: {}, hist: prev3.hist || [], alerts: prev3.alerts || [], notif: prev3.notif !== false, notifAll: false, hf: 'all', use: {}
-}, saved, { tab: 'sig', update: null, dlState: '', showWhy: false });
+  theme: prev.theme && THEMES[prev.theme] ? prev.theme : 'gold', per: prev.per || { ...DEF_PER }, src: prev.src || 'twelve', tdKey: prev.tdKey || '',
+  sig: null, evalT: 0, hist: (prev.hist || []).filter(h => h.tf === 'M1'), alerts: (prev.alerts || []).filter(a => a.tf === 'M1'), notif: prev.notif !== false, use: prev.use || {}
+}, saved, { tab: 'sig', view: 'main', update: null, dlState: '' });
 if (!THEMES[S.theme]) S.theme = 'gold';
-if (!TFS.includes(S.tf)) S.tf = 'H1';
 if (!SOURCES[S.src]) S.src = 'twelve';
-const tdKey = () => (S.tdKey || CONFIG.tdKey || '').trim();
+const tdKey = () => (S.tdKey || '').trim();
 const effSrc = () => S.src === 'twelve' && tdKey() ? 'twelve' : 'binance';
-const save = () => { try { localStorage.setItem('vnxy4', JSON.stringify({ theme: S.theme, tf: S.tf, per: S.per, src: S.src, tdKey: S.tdKey, sigs: S.sigs, hist: S.hist.slice(0, 150), alerts: S.alerts.slice(0, 80), notif: S.notif, notifAll: S.notifAll, hf: S.hf, use: S.use })); } catch (e) {} };
+const save = () => { try { localStorage.setItem('vnxy5', JSON.stringify({ theme: S.theme, per: S.per, src: S.src, tdKey: S.tdKey, sig: S.sig, evalT: S.evalT, hist: S.hist.slice(0, 150), alerts: S.alerts.slice(0, 80), notif: S.notif, use: S.use })); } catch (e) {} };
 
 const DATA = {};
 const AND = window.Android || null;
@@ -56,6 +51,7 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const fmt = v => v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const pips = d => Math.round(d * 100); // 1 pip XAU/USD = 0,01
 const fpips = d => { const p = pips(d); return (p > 0 ? '+' : '') + p.toLocaleString('id-ID') + ' pips'; };
+const usd = d => { const v = pips(d) * LOT_PIP; return (v < 0 ? '−' : '+') + '$' + Math.abs(v).toFixed(2).replace('.', ','); };
 const clampInt = (v, a, b, d) => { const x = parseInt(v, 10); return isNaN(x) ? d : clamp(x, a, b); };
 const per = () => ({ ma1: clampInt(S.per.ma1, 2, 200, 20), ma2: clampInt(S.per.ma2, 2, 200, 50), rsi: clampInt(S.per.rsi, 2, 50, 14) });
 const pad2 = n => String(n).padStart(2, '0');
@@ -63,18 +59,12 @@ const BULAN = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'O
 const HARI = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
 const hhmm = t => { const d = new Date(t); return pad2(d.getHours()) + ':' + pad2(d.getMinutes()); };
 const stamp = t => { const d = new Date(t), today = new Date(); return (d.toDateString() === today.toDateString() ? '' : HARI[d.getDay()].slice(0, 3) + ' ' + d.getDate() + ' ' + BULAN[d.getMonth()] + ' ') + hhmm(t); };
-function fmtLeft(ms) { if (ms < 0) ms = 0; const s = Math.floor(ms / 1000), h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = s % 60; return h ? h + ':' + pad2(m) + ':' + pad2(x) : pad2(m) + ':' + pad2(x); }
-function tick() {
-  const now = new Date(), d = DATA[S.tf], ct = d && d.c.length ? d.c[d.c.length - 1].t + TFMS[S.tf] : null;
-  const a = $('#clock'); if (a) a.textContent = HARI[now.getDay()] + ', ' + now.getDate() + ' ' + BULAN[now.getMonth()] + ' · ' + pad2(now.getHours()) + ':' + pad2(now.getMinutes()) + ':' + pad2(now.getSeconds());
-  const b = $('#cdown'); if (b) b.textContent = !marketOpen(now) ? 'pasar tutup' : ct ? (ct - now > 0 ? 'tutup dalam ' + fmtLeft(ct - now) : 'menunggu candle baru') : '';
-  const o = $('#opencd'); if (o) { const t = nextOpen(); o.textContent = fmtLeft(t - now); if (marketOpen(now)) render(); }
-}
+function fmtLeft(ms) { if (ms < 0) ms = 0; const s = Math.floor(ms / 1000), h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = s % 60; return h ? h + ':' + pad2(m) + ':' + pad2(x) : m + ':' + pad2(x); }
+
 /* Jam pasar emas (waktu New York): buka Minggu 18:00, tutup Jumat 17:00, jeda harian 17:00–18:00. */
 const NYF = (() => { try { return new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', weekday: 'short', hour: 'numeric', minute: 'numeric', hourCycle: 'h23' }); } catch (e) { return null; } })();
 function marketOpen(d) {
-  d = d || new Date();
-  let wd, h;
+  d = d || new Date(); let wd, h;
   if (NYF) { const p = {}; NYF.formatToParts(d).forEach(x => { p[x.type] = x.value; }); wd = p.weekday; h = (+p.hour) % 24; }
   else { const u = new Date(d.getTime() - 5 * 36e5); wd = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][u.getUTCDay()]; h = u.getUTCHours(); }
   if (wd === 'Sat') return false;
@@ -84,6 +74,19 @@ function marketOpen(d) {
 }
 function nextOpen() { let t = Math.ceil(Date.now() / 6e4) * 6e4; for (let k = 0; k < 4 * 24 * 60 && !marketOpen(new Date(t)); k++) t += 6e4; return t; }
 const fmtOpen = t => { const d = new Date(t); return HARI[d.getDay()] + ' ' + pad2(d.getHours()) + ':' + pad2(d.getMinutes()) + ' WIB'; };
+function session(d) {
+  const h = (d || new Date()).getUTCHours();
+  const lon = h >= 7 && h < 16, ny = h >= 13 && h < 21, asia = h >= 23 || h < 8;
+  const name = lon && ny ? 'London + New York' : ny ? 'New York' : lon ? (asia ? 'Asia → London' : 'London') : asia ? 'Asia' : 'Transisi';
+  const note = lon && ny ? 'paling ramai, gerak besar' : ny || lon ? 'ramai' : 'cenderung sepi, rawan sinyal palsu';
+  return { name, note };
+}
+function tick() {
+  const now = new Date(), d = DATA[TF], ct = d && d.c.length ? d.c[d.c.length - 1].t + TFMS[TF] : null;
+  const a = $('#clock'); if (a) a.textContent = HARI[now.getDay()] + ', ' + now.getDate() + ' ' + BULAN[now.getMonth()] + ' · ' + pad2(now.getHours()) + ':' + pad2(now.getMinutes()) + ':' + pad2(now.getSeconds());
+  const b = $('#cdown'); if (b) b.textContent = !marketOpen(now) ? 'tutup' : ct ? (ct - now > 0 ? fmtLeft(ct - now) : 'baru') : '–';
+  const o = $('#opencd'); if (o) { const t = nextOpen(); o.textContent = fmtLeft(t - now); if (marketOpen(now)) render(); }
+}
 setInterval(tick, 1000);
 
 /* ---------- jaringan ---------- */
@@ -108,62 +111,36 @@ async function fetchBinance(tf, limit) {
   }
   throw lastErr || new Error('Binance tidak bisa dihubungi');
 }
-async function fetchTwelve(iv, size) {
+async function fetchTwelve(tf, size) {
   const day = new Date().toISOString().slice(0, 10); if (!S.use || S.use.d !== day) S.use = { d: day, n: 0 }; S.use.n++;
-  const j = JSON.parse(await httpGet(`https://api.twelvedata.com/time_series?symbol=XAU/USD&interval=${iv}&outputsize=${size}&timezone=UTC&order=ASC&apikey=${encodeURIComponent(tdKey())}`));
-  if (j.status === 'error' || !j.values) throw new Error(j.code === 429 ? 'Kuota Twelve Data per menit habis, coba lagi sebentar' : (j.message || 'Twelve Data menolak permintaan'));
-  return j.values.map(v => ({ t: Date.parse(v.datetime.length <= 10 ? v.datetime + 'T00:00:00Z' : v.datetime.replace(' ', 'T') + 'Z'), o: +v.open, h: +v.high, l: +v.low, c: +v.close }))
-    .filter(x => !isNaN(x.t)).sort((a, b) => a.t - b.t);
+  const j = JSON.parse(await httpGet(`https://api.twelvedata.com/time_series?symbol=XAU/USD&interval=${TD_IV[tf]}&outputsize=${size}&timezone=UTC&order=ASC&apikey=${encodeURIComponent(tdKey())}`));
+  if (j.status === 'error' || !j.values) throw new Error(j.code === 429 ? 'Kuota Twelve Data habis, coba lagi nanti' : (j.message || 'Twelve Data menolak permintaan'));
+  return j.values.map(v => ({ t: Date.parse(v.datetime.replace(' ', 'T') + 'Z'), o: +v.open, h: +v.high, l: +v.low, c: +v.close })).filter(x => !isNaN(x.t)).sort((a, b) => a.t - b.t);
 }
 function merge(base, rows) {
   rows.forEach(r => { const L = base.length; let j = L - 1; while (j >= 0 && base[j].t > r.t) j--;
     if (j >= 0 && base[j].t === r.t) base[j] = r; else if (j === L - 1) base.push(r); });
 }
-function aggregate(c, ms) {
-  const out = []; let cur = null;
-  for (const x of c) { const k = Math.floor(x.t / ms) * ms;
-    if (!cur || cur.t !== k) { cur = { t: k, o: x.o, h: x.h, l: x.l, c: x.c }; out.push(cur); } else { cur.h = Math.max(cur.h, x.h); cur.l = Math.min(cur.l, x.l); cur.c = x.c; } }
-  return out;
-}
-const setData = (tf, c, err) => { const d = DATA[tf] || (DATA[tf] = { c: [], ver: 0 }); if (c) { d.c = c; d.err = null; d.at = Date.now(); } if (err) d.err = err; d.src = effSrc(); d.ver++; };
-
-/* Twelve Data hemat kredit: M5 (5000 candle) jadi dasar M15–H4, D1 diambil terpisah. */
-const TW = { base: [], baseAt: 0, day: [], dayAt: 0, m1: [] };
-async function loadTwelve(full) {
-  if (S.tf === 'M1') { // M1 diambil sendiri, hanya saat dipilih (lebih boros kuota)
-    try { if (full || TW.m1.length < 100) TW.m1 = await fetchTwelve('1min', 1000); else merge(TW.m1, await fetchTwelve('1min', 3));
-      if (TW.m1.length > 1300) TW.m1.splice(0, TW.m1.length - 1000); setData('M1', TW.m1.slice()); }
-    catch (e) { setData('M1', null, e.message); }
-  }
+async function loadTf(tf, full) {
+  const d = DATA[tf] || (DATA[tf] = { c: [], ver: 0, at: 0 });
+  const twelve = effSrc() === 'twelve';
+  if (!full && tf === HTF && d.c.length && Date.now() - d.at < (twelve ? 5 * 6e4 : 6e4)) return;
   try {
-    const needBase = full || TW.base.length < 100 || S.tf !== 'M1' || Date.now() - TW.baseAt > 5 * 6e4;
-    if (needBase) { if (full || TW.base.length < 100) TW.base = await fetchTwelve('5min', 5000); else merge(TW.base, await fetchTwelve('5min', 3)); TW.baseAt = Date.now(); }
-    if (TW.base.length > 5400) TW.base.splice(0, TW.base.length - 5000);
-    setData('M5', TW.base.slice());
-    ['M15', 'M30', 'H1', 'H4'].forEach(tf => setData(tf, aggregate(TW.base, TFMS[tf])));
-  } catch (e) { TFS.filter(t => t !== 'D1' && t !== 'M1').forEach(tf => setData(tf, null, e.message)); }
-  if (full || !TW.day.length || Date.now() - TW.dayAt > 30 * 6e4) {
-    try { const rows = await fetchTwelve('1day', full || !TW.day.length ? 300 : 3); if (full || !TW.day.length) TW.day = rows; else merge(TW.day, rows); TW.dayAt = Date.now(); setData('D1', TW.day.slice()); }
-    catch (e) { setData('D1', null, e.message); }
-  }
-}
-async function loadBinance(full) {
-  for (const tf of TFS) {
-    const d = DATA[tf]; if (!full && tf !== S.tf && tf !== HTF[S.tf] && d && d.at && Date.now() - d.at < 6e4) continue;
-    try { const small = !full && d && d.c.length > 60; const rows = await fetchBinance(tf, small ? 3 : 300);
-      if (small) { const c = d.c.slice(); merge(c, rows); setData(tf, c); } else setData(tf, rows); }
-    catch (e) { setData(tf, null, e.message); }
-  }
+    const big = full || d.c.length < 100 || d.src !== effSrc();
+    const rows = twelve ? await fetchTwelve(tf, big ? (tf === TF ? 1000 : 300) : 3) : await fetchBinance(tf, big ? (tf === TF ? 1000 : 300) : 3);
+    if (big) d.c = rows; else { const c = d.c.slice(); merge(c, rows); if (c.length > 1300) c.splice(0, c.length - 1000); d.c = c; }
+    d.err = null; d.at = Date.now(); d.src = effSrc();
+  } catch (e) { d.err = e.message; }
+  d.ver++;
 }
 let pollT = null, busyLoad = false;
 async function refresh(full) {
   if (busyLoad) return; busyLoad = true;
-  try { if (effSrc() === 'twelve') await loadTwelve(full); else await loadBinance(full); }
-  finally { busyLoad = false; }
+  try { await loadTf(TF, full); await loadTf(HTF, full); } finally { busyLoad = false; }
   evaluate(); if (!typing()) render(); else renderPending = true;
 }
-function schedule() { clearTimeout(pollT); pollT = setTimeout(async () => { if (!document.hidden) await refresh(false); schedule(); }, effSrc() === 'twelve' ? (S.tf === 'M1' ? 30000 : 75000) : 5000); }
-function restartData() { Object.keys(DATA).forEach(k => delete DATA[k]); TW.base = []; TW.day = []; TW.m1 = []; render(); refresh(true).then(schedule); }
+function schedule() { clearTimeout(pollT); pollT = setTimeout(async () => { if (!document.hidden) await refresh(false); schedule(); }, effSrc() === 'twelve' ? 45000 : 5000); }
+function restartData() { Object.keys(DATA).forEach(k => delete DATA[k]); render(); refresh(true).then(schedule); }
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { refresh(false); schedule(); } });
 const typing = () => { const a = document.activeElement; return a && a.tagName === 'INPUT'; };
 let renderPending = false;
@@ -186,94 +163,105 @@ function smcEvents(v) { const K = 3; let sH = null, sL = null, dir = 0; const ev
     if (sL && !sL.used && v[i].c < sL.p) { ev.push({ t: dir === -1 ? 'BOS' : 'CHoCH', d: -1, b: i, p: sL.p }); sL.used = true; dir = -1; } }
   return ev; }
 /* Analisa pada candle yang SUDAH TUTUP supaya sinyal tidak berubah-ubah. */
-function analyse(all, P, name) {
+function analyse(all, P) {
   const v = all.slice(0, -1), c = v.map(x => x.c), n = c.length, i = n - 1, close = c[i];
-  const m1 = smaA(c, P.ma1)[i], m2 = smaA(c, P.ma2)[i], r = rsiA(c, P.rsi)[i], atr = atrA(v, 14)[i] || (v[i].h - v[i].l);
-  const e12 = ema(c, 12), e26 = ema(c, 26), macd = c.map((_, k) => e12[k] - e26[k]), sg = ema(macd, 9), hist = macd[i] - sg[i];
+  const m1 = smaA(c, P.ma1)[i], m2 = smaA(c, P.ma2)[i], r = rsiA(c, P.rsi)[i], atrS = atrA(v, 14), atr = atrS[i] || (v[i].h - v[i].l);
+  const e12 = ema(c, 12), e26 = ema(c, 26), macd = c.map((_, k) => e12[k] - e26[k]), sg = ema(macd, 9), hist = macd[i] - sg[i], histPrev = macd[i - 1] - sg[i - 1];
   const smc = smcEvents(v), lastEv = smc[smc.length - 1], recentEv = lastEv && lastEv.b >= i - 20 ? lastEv : null;
   const trend = m1 == null || m2 == null ? 0 : close > m1 && m1 > m2 ? 1 : close < m1 && m1 < m2 ? -1 : 0;
+  const atrs = atrS.slice(-120).filter(x => x != null).sort((a, b) => a - b), atrMed = atrs[Math.floor(atrs.length / 2)] || atr;
   const parts = [
-    { label: 'Tren', v: trend }, { label: 'MACD', v: hist > 0 ? 1 : -1 },
-    { label: 'RSI', v: r == null ? 0 : r > 70 || r < 30 ? 0 : r >= 50 ? 1 : -1, info: r == null ? '' : r.toFixed(0) },
-    { label: 'Struktur', v: recentEv ? recentEv.d : 0, info: recentEv ? recentEv.t : '' }];
+    { label: `Tren MA ${P.ma1} / ${P.ma2}`, v: trend, info: m1 == null ? 'data kurang' : trend > 0 ? `harga di atas MA ${P.ma1}, MA ${P.ma1} di atas MA ${P.ma2}` : trend < 0 ? `harga di bawah MA ${P.ma1}, MA ${P.ma1} di bawah MA ${P.ma2}` : 'MA belum searah' },
+    { label: 'Momentum MACD', v: hist > 0 ? 1 : -1, info: `histogram ${hist > 0 ? 'positif' : 'negatif'}${Math.abs(hist) > Math.abs(histPrev) ? ' dan membesar' : ' tapi mengecil'}` },
+    { label: `RSI ${P.rsi}`, v: r == null ? 0 : r > 70 || r < 30 ? 0 : r >= 50 ? 1 : -1, info: r == null ? '—' : r.toFixed(0) + (r > 70 ? ', jenuh beli' : r < 30 ? ', jenuh jual' : r >= 50 ? ', kuat naik tapi belum jenuh' : ', lemah tapi belum jenuh') },
+    { label: 'Struktur pasar', v: recentEv ? recentEv.d : 0, info: recentEv ? `${recentEv.t} ${recentEv.d > 0 ? 'naik' : 'turun'} ${i - recentEv.b} candle lalu` : 'belum ada BOS/CHoCH baru' }];
   const score = parts.reduce((a, p) => a + p.v, 0);
   const lows = v.slice(-10).map(x => x.l), highs = v.slice(-10).map(x => x.h);
-  return { name, n, closeT: v[i].t, close, live: all[all.length - 1], m1, m2, r, atr, hist, trend, parts, score, lastEv,
-    verdict: score >= 2 ? 'Beli' : score <= -2 ? 'Jual' : 'Netral', swingLo: Math.min(...lows), swingHi: Math.max(...highs) };
+  return { n, v, closeT: v[i].t, close, live: all[all.length - 1], m1, m2, r, atr, atrMed, hist, trend, parts, score, lastEv,
+    swingLo: Math.min(...lows), swingHi: Math.max(...highs) };
 }
 function getA(tf) {
   const d = DATA[tf]; if (!d || d.c.length < 60) return null;
   const P = per(), key = d.ver + '|' + P.ma1 + '|' + P.ma2 + '|' + P.rsi;
-  if (d.akey !== key) { d.A = analyse(d.c, P, tf); d.akey = key; }
+  if (d.akey !== key) { d.A = analyse(d.c, P); d.akey = key; }
   return d.A;
 }
 
-/* ---------- mesin sinyal & pemantau posisi (semua timeframe dipantau di latar) ---------- */
-const sigKey = tf => effSrc() + ':' + (tf || S.tf);
-function pushAlert(level, title, text, notify, tf) {
-  tf = tf || S.tf;
-  S.alerts.unshift({ t: Date.now(), level, title, text, tf }); S.alerts = S.alerts.slice(0, 80);
-  const mine = tf === S.tf;
-  if (mine) toast(title);
-  if (!notify || !S.notif || (!mine && !S.notifAll)) return;
-  if (AND && AND.notifyUser) { try { AND.notifyUser(title, text); } catch (e) {} }
-  else if (navigator.vibrate) { try { navigator.vibrate(200); } catch (e) {} }
+/* ---------- mesin sinyal, saran cut saat berbalik, pemantau posisi ---------- */
+function pushAlert(level, title, text, notify) {
+  S.alerts.unshift({ t: Date.now(), level, title, text, tf: TF }); S.alerts = S.alerts.slice(0, 80);
+  toast(title);
+  if (notify && S.notif && AND && AND.notifyUser) { try { AND.notifyUser(title, text); } catch (e) {} }
+  else if (notify && navigator.vibrate) { try { navigator.vibrate(200); } catch (e) {} }
 }
-function makeSignal(A, dir, tf) {
+function makeSignal(A, dir) {
   const p = A.live.c, atr = A.atr;
   let sl = dir > 0 ? Math.min(p - atr, A.swingLo - 0.2 * atr) : Math.max(p + atr, A.swingHi + 0.2 * atr);
   sl = dir > 0 ? Math.max(sl, p - 2.5 * atr) : Math.min(sl, p + 2.5 * atr);
   const R = Math.abs(p - sl);
-  return { dir, tf, t: Date.now(), entry: p, sl, R, tp1: p + dir * R, tp2: p + dir * 2 * R, tp3: p + dir * 3 * R, score: A.score,
-    status: 'aktif', stage: 0, flags: {}, advice: 'Tahan posisi. Pasang SL dan TP sesuai saran.' };
+  return { dir, tf: TF, t: Date.now(), entry: p, sl, sl0: sl, R, tp1: p + dir * R, tp2: p + dir * 2 * R, tp3: p + dir * 3 * R, score: A.score, parts: A.parts,
+    status: 'aktif', stage: 0, peak: 0, flags: {}, rev: null, advice: 'Tahan posisi. Pasang SL dan TP sesuai saran.' };
 }
 function closeSignal(s, price, reason) {
   s.status = 'selesai'; s.exit = price; s.exitT = Date.now(); s.reason = reason;
-  S.hist.unshift({ dir: s.dir, tf: s.tf, entry: s.entry, exit: price, t: s.t, exitT: s.exitT, reason, pips: pips((price - s.entry) * s.dir) });
+  S.hist.unshift({ dir: s.dir, tf: TF, entry: s.entry, exit: price, t: s.t, exitT: s.exitT, reason, pips: pips((price - s.entry) * s.dir) });
   S.hist = S.hist.slice(0, 150);
 }
-function evaluateTf(tf) {
-  const A = getA(tf); if (!A) return;
-  const H = HTF[tf] ? getA(HTF[tf]) : null;
-  const key = sigKey(tf), price = A.live.c, live = A.live;
-  if (Date.now() - live.t > 3 * TFMS[tf] + 10 * 6e4) return; // data basi, jangan menilai
-  const al = (lv, ti, tx) => pushAlert(lv, ti, tx, true, tf);
-  let s = S.sigs[key];
-  if (s && s.status === 'aktif') {
-    const d = s.dir, prog = (price - s.entry) * d, R = s.R, f = s.flags, nm = d > 0 ? 'BUY' : 'SELL';
-    if ((price - s.sl) * d <= 0) {
-      if (s.stage >= 1) { al('good', `${nm} ${tf} ditutup di SL yang sudah digeser`, `Harga ${fmt(price)} kembali ke ${fmt(s.sl)}. ${s.stage >= 2 ? 'Profit TP1 terkunci.' : 'Sisa posisi impas.'}`); closeSignal(s, s.sl, s.stage >= 2 ? 'SL di TP1' : 'Break even'); }
-      else { al('bad', `CUT LOSS · ${nm} ${tf} kena SL`, `Harga ${fmt(price)} menyentuh SL ${fmt(s.sl)} (${fpips(s.sl - s.entry)}). Tutup posisi.`); closeSignal(s, s.sl, 'Stop Loss'); }
-    } else if (prog >= 3 * R) { al('good', `TP3 tercapai · ${nm} ${tf}`, `Target penuh ${fpips(3 * R)}. Tutup semua posisi.`); closeSignal(s, s.tp3, 'TP3'); }
-    else {
-      if (prog >= 2 * R && s.stage < 2) { s.stage = 2; s.sl = s.tp1; s.advice = `Cut profit 30% lagi di TP2, SL sekarang di TP1 (${fmt(s.tp1)}).`; al('good', `TP2 tercapai · ${nm} ${tf}`, s.advice); }
-      else if (prog >= R && s.stage < 1) { s.stage = 1; s.sl = s.entry; s.advice = `Cut profit 50% di TP1, SL digeser ke entry (${fmt(s.entry)}).`; al('good', `TP1 tercapai · ${nm} ${tf}`, s.advice); }
-      if (s.stage === 0 && prog <= -0.5 * R && !f.half) { f.half = 1; s.advice = 'Harga berbalik. Pertimbangkan cut loss lebih awal atau kurangi lot.'; al('warn', `Waspada · ${nm} ${tf} melawan arah`, `Sudah ${fpips(prog)} dari entry, separuh jalan ke SL. ${s.advice}`); }
-      const moveAgainst = d > 0 ? live.o - price : price - live.o;
-      if (moveAgainst > 1.5 * A.atr && f.spike !== live.t) { f.spike = live.t; const up = prog > 0;
-        s.advice = up ? 'Harga bergerak tiba-tiba. Amankan profit sekarang atau geser SL ke entry.' : 'Harga bergerak tiba-tiba melawan posisi. Pertimbangkan cut loss.';
-        al(up ? 'warn' : 'bad', `Harga bergerak tiba-tiba · ${nm} ${tf}`, `${fpips(-moveAgainst)} melawan posisi dalam candle ini. ${s.advice}`); }
-      if (A.closeT !== f.lastClose) { f.lastClose = A.closeT; const ev = A.lastEv;
-        if (ev && ev.b >= A.n - 2 && ev.d === -d && ev.t === 'CHoCH' && !f['c' + ev.b]) { f['c' + ev.b] = 1; s.advice = prog > 0 ? 'Struktur berbalik. Cut profit sekarang.' : 'Struktur berbalik. Cut loss sebelum kena SL.';
-          al(prog > 0 ? 'warn' : 'bad', `CHoCH ${ev.d > 0 ? 'naik' : 'turun'} · ${nm} ${tf}`, `${s.advice} (${fpips(prog)})`); }
-        else if (A.score * d <= -1) { s.advice = prog > 0 ? 'Momentum melemah. Pertimbangkan cut profit sebagian.' : 'Momentum berbalik. Pertimbangkan cut loss.'; al('warn', `Momentum melemah · ${nm} ${tf}`, s.advice); } }
-    }
-  }
-  const evalKey = 'eval:' + key;
-  if (S.sigs[evalKey] === A.closeT) return;
-  S.sigs[evalKey] = A.closeT;
-  const htfOk = dir => !H || H.trend !== -dir;
-  const want = A.score >= 2 && A.trend >= 0 && htfOk(1) ? 1 : A.score <= -2 && A.trend <= 0 && htfOk(-1) ? -1 : 0;
-  s = S.sigs[key];
-  if (want && !(s && s.status === 'aktif' && s.dir === want)) {
-    if (s && s.status === 'aktif') { al('warn', `Sinyal berlawanan · tutup ${s.dir > 0 ? 'BUY' : 'SELL'} ${tf}`, `Tutup posisi lama di ${fmt(price)} (${fpips((price - s.entry) * s.dir)}).`); closeSignal(s, price, 'Sinyal berlawanan'); }
-    const ns = makeSignal(A, want, tf); S.sigs[key] = ns;
-    al('info', `Sinyal baru ${want > 0 ? 'BUY' : 'SELL'} · ${tf}`, `Entry ${fmt(ns.entry)} · SL ${fmt(ns.sl)} · TP1 ${fmt(ns.tp1)} · TP2 ${fmt(ns.tp2)} · TP3 ${fmt(ns.tp3)}`);
-  }
+/* 4 tanda berbalik. Cut profit: untung & (profit turun 35% dari puncak ≥0,5R, atau ≥3 tanda). Cut loss awal: rugi & ≥3 tanda. */
+function reversal(A, s, price) {
+  const d = s.dir, R = s.R, prog = (price - s.entry) * d, v = A.v, n = v.length;
+  if (A.live.t > s.t) s.peak = Math.max(s.peak, ((d > 0 ? A.live.h : A.live.l) - s.entry) * d);
+  s.peak = Math.max(s.peak, prog);
+  const giveArmed = s.peak >= 0.5 * R, drop = s.peak > 0 ? (s.peak - prog) / s.peak : 0, give = giveArmed && prog <= 0.65 * s.peak;
+  const against = x => d > 0 ? x.c < x.o : x.c > x.o;
+  const two = against(v[n - 1]) && against(v[n - 2]);
+  const mac = A.hist * d < 0, ev = A.lastEv, cho = !!(ev && ev.d === -d && ev.b >= A.n - 3);
+  const signs = [
+    { on: give, text: giveArmed ? `Profit turun ${Math.round(drop * 100)}% dari puncak (${fpips(s.peak)} → ${fpips(prog)})` : `Profit belum turun dari puncak (puncak ${fpips(s.peak)})` },
+    { on: two, text: `2 candle M1 ${d > 0 ? 'merah' : 'hijau'} berturut-turut` },
+    { on: mac, text: `MACD M1 berbalik ${d > 0 ? 'turun' : 'naik'}` },
+    { on: cho, text: `CHoCH ${d > 0 ? 'turun' : 'naik'}${cho ? ' terbentuk' : ' belum terbentuk'}` }];
+  const count = signs.filter(x => x.on).length;
+  const lock = giveArmed ? 0.65 * s.peak : null;
+  const action = prog > 0 && (give || count >= 3) ? 'profit' : prog < 0 && count >= 3 ? 'loss' : null;
+  return { prog, count, signs, lock, lockPrice: lock != null ? s.entry + d * lock : null, action, level: count >= 3 ? 'Tinggi' : count === 2 ? 'Sedang' : count === 1 ? 'Rendah' : 'Aman' };
 }
 function evaluate() {
   if (!marketOpen()) { save(); return; } // pasar emas tutup: sinyal & peringatan dijeda
-  TFS.forEach(evaluateTf);
+  const A = getA(TF); if (!A) return;
+  const H = getA(HTF), price = A.live.c, live = A.live;
+  if (Date.now() - live.t > 3 * TFMS[TF] + 10 * 6e4) return; // data basi
+  let s = S.sig;
+  if (s && s.status === 'aktif') {
+    const d = s.dir, prog = (price - s.entry) * d, R = s.R, f = s.flags, nm = d > 0 ? 'BUY' : 'SELL';
+    if ((price - s.sl) * d <= 0) {
+      if (s.stage >= 1) { pushAlert('good', `${nm} M1 ditutup di SL yang sudah digeser`, `Harga ${fmt(price)} kembali ke ${fmt(s.sl)}. ${s.stage >= 2 ? 'Profit TP1 terkunci.' : 'Sisa posisi impas.'}`, true); closeSignal(s, s.sl, s.stage >= 2 ? 'SL di TP1' : 'Break even'); }
+      else { pushAlert('bad', `CUT LOSS · ${nm} M1 kena SL`, `Harga ${fmt(price)} menyentuh SL ${fmt(s.sl)} (${fpips(s.sl - s.entry)}). Tutup posisi.`, true); closeSignal(s, s.sl, 'Stop Loss'); }
+    } else if (prog >= 3 * R) { pushAlert('good', `TP3 tercapai · ${nm} M1`, `Target penuh ${fpips(3 * R)}. Tutup semua posisi.`, true); closeSignal(s, s.tp3, 'TP3'); }
+    else {
+      if (prog >= 2 * R && s.stage < 2) { s.stage = 2; s.sl = s.tp1; s.advice = `Cut profit 30% lagi di TP2, SL sekarang di TP1 (${fmt(s.tp1)}).`; pushAlert('good', `TP2 tercapai · ${nm} M1`, s.advice, true); }
+      else if (prog >= R && s.stage < 1) { s.stage = 1; s.sl = s.entry; s.advice = `Cut profit 50% di TP1, SL digeser ke entry (${fmt(s.entry)}).`; pushAlert('good', `TP1 tercapai · ${nm} M1`, s.advice, true); }
+      const rv = reversal(A, s, price); s.rev = rv;
+      if (rv.action && !f.cutOn) {
+        f.cutOn = 1;
+        if (rv.action === 'profit') { s.advice = `Harga berbalik. Cut profit sekarang di ${fmt(price)} untuk mengunci ${fpips(prog)} tanpa menunggu TP.`; pushAlert('warn', `BERBALIK ARAH · cut profit ${nm} M1`, `${s.advice} ${rv.count}/4 tanda berbalik.`, true); }
+        else { s.advice = `Harga berbalik melawan posisi. Cut loss sekarang di ${fmt(price)} (${fpips(prog)}) sebelum menyentuh SL ${fmt(s.sl)}.`; pushAlert('bad', `BERBALIK ARAH · cut loss awal ${nm} M1`, `${s.advice} ${rv.count}/4 tanda berbalik.`, true); }
+      } else if (!rv.action && f.cutOn) { f.cutOn = 0; s.advice = 'Tanda berbalik mereda. Tahan posisi, tetap pantau.'; }
+      const moveAgainst = d > 0 ? live.o - price : price - live.o;
+      if (moveAgainst > 1.5 * A.atr && f.spike !== live.t) { f.spike = live.t;
+        pushAlert(prog > 0 ? 'warn' : 'bad', `Harga bergerak tiba-tiba · ${nm} M1`, `${fpips(-moveAgainst)} melawan posisi dalam 1 candle. ${prog > 0 ? 'Amankan profit.' : 'Pertimbangkan cut loss.'}`, true); }
+    }
+  }
+  if (S.evalT === A.closeT) { save(); return; }
+  S.evalT = A.closeT;
+  const htfOk = dir => !H || H.trend !== -dir;
+  const want = A.score >= 2 && A.trend >= 0 && htfOk(1) ? 1 : A.score <= -2 && A.trend <= 0 && htfOk(-1) ? -1 : 0;
+  s = S.sig;
+  if (want && !(s && s.status === 'aktif' && s.dir === want)) {
+    if (s && s.status === 'aktif') { pushAlert('warn', `Sinyal berlawanan · tutup ${s.dir > 0 ? 'BUY' : 'SELL'} M1`, `Tutup posisi lama di ${fmt(price)} (${fpips((price - s.entry) * s.dir)}).`, true); closeSignal(s, price, 'Sinyal berlawanan'); }
+    const ns = makeSignal(A, want); ns.htf = H ? H.trend : 0; S.sig = ns;
+    pushAlert('info', `Sinyal baru ${want > 0 ? 'BUY' : 'SELL'} · M1`, `Entry ${fmt(ns.entry)} · SL ${fmt(ns.sl)} · TP1 ${fmt(ns.tp1)} · TP2 ${fmt(ns.tp2)} · TP3 ${fmt(ns.tp3)}`, true);
+  }
   save();
 }
 
@@ -289,77 +277,102 @@ function applyTheme() {
   if (AND && AND.setBarColor) try { AND.setBarColor(th.bg, light); } catch (e) {}
 }
 
-/* ---------- tampilan (desain B · Kartu Bersih) ---------- */
-function accLine(tf) {
-  const a = ACC && ACC.hasil && ACC.hasil[tf]; if (!a) return '';
-  const pf = a.profit_factor, ok = pf >= 1.15, bad = pf < 1;
-  const col = ok ? C.UP : bad ? C.DN : C.WARN, lab = ok ? 'layak' : bad ? 'hati-hati' : 'netral';
-  return `<div class="acc"><span>Akurasi historis ${tf}</span><b>${String(a.winrate).replace('.', ',')}%</b><span class="tagx" style="color:${col};border-color:${col}">PF ${String(pf).replace('.', ',')} · ${lab}</span></div>`;
+/* ---------- tampilan ---------- */
+const accOf = () => { if (!ACC) return null; const c = ACC.hasil_cut && ACC.hasil_cut.M1, o = ACC.hasil && ACC.hasil.M1; return c ? { ...c, mode: 'dengan cut saat berbalik', old: o } : o ? { ...o, mode: 'aturan lama' } : null; };
+function accLine() {
+  const a = accOf(); if (!a) return '';
+  const pf = a.profit_factor, ok = pf >= 1.15, bad = pf < 1, col = ok ? C.UP : bad ? C.DN : C.WARN, lab = ok ? 'layak' : bad ? 'hati-hati' : 'netral';
+  return `<div class="acc"><span>Akurasi historis M1</span><b>${String(a.winrate).replace('.', ',')}%</b><span class="tagx" style="color:${col};border-color:${col}">PF ${String(pf).replace('.', ',')} · ${lab}</span></div>`;
 }
 const LV = () => ({ good: C.UP, bad: C.DN, warn: C.WARN, info: C.th.accent });
 function alertRow(a) { const c = LV()[a.level]; return `<div class="arow"><span class="adot" style="background:${c}"></span><div class="atx"><b>${esc(a.title)}</b><span>${esc(a.text)}</span></div><span class="atm">${stamp(a.t)}</span></div>`; }
 
-function tabSignal() {
-  const A = getA(S.tf), s = S.sigs[sigKey()], { UP, DN, NEU } = C;
-  const dots = A ? A.parts.map(p => { const c = p.v > 0 ? UP : p.v < 0 ? DN : NEU; return `<span class="pt" style="color:${c};border-color:${c}55">${p.v > 0 ? '▲' : p.v < 0 ? '▼' : '•'} ${p.label}${p.info ? ' ' + p.info : ''}</span>`; }).join('') : '';
-  let card;
+function revBlock(s, rv) {
+  if (!rv) return '';
+  const { UP, DN, WARN } = C, col = rv.count >= 3 ? (rv.prog < 0 ? DN : WARN) : rv.count === 2 ? WARN : UP;
+  const bars = [0, 1, 2, 3].map(k => `<i style="background:${k < rv.count ? col : 'var(--line)'}"></i>`).join('');
+  return `<div class="rev"><div class="revh"><span>Bahaya berbalik</span><b style="color:${col}">${rv.level} · ${rv.count}/4</b></div><div class="revb">${bars}</div>
+    <div class="revs">${rv.signs.map(x => `<div class="${x.on ? 'on' : ''}"><span style="color:${x.on ? col : 'var(--muted)'}">${x.on ? '●' : '○'}</span>${esc(x.text)}</div>`).join('')}</div></div>
+    ${rv.lockPrice != null ? `<div class="lock">Profit minimal yang dijaga (trailing): <b>${fpips(rv.lock)}</b> di ${fmt(rv.lockPrice)}. Kalau harga turun ke sana, aplikasi menyuruh cut.</div>` : ''}`;
+}
+
+function signalCard(A) {
+  const s = S.sig, { UP, DN, NEU } = C;
   if (!marketOpen()) {
     const t = nextOpen(), act = s && s.status === 'aktif';
-    card = `<section class="card">
-      <div class="crow"><div class="cl"><span class="big" style="color:${NEU}">PASAR TUTUP</span></div></div>
-      <p class="note">Pasar emas buka lagi <b style="color:var(--text)">${fmtOpen(t)}</b>, dalam <b class="mono" id="opencd" style="color:var(--acc)">${fmtLeft(t - Date.now())}</b>. Selama tutup, sinyal baru dan peringatan dijeda supaya tidak ada sinyal palsu.</p>
-      ${act ? `<div class="adv"><b>Posisi ${s.dir > 0 ? 'BUY' : 'SELL'} ${s.tf} masih tercatat.</b> Entry ${fmt(s.entry)} · SL ${fmt(s.sl)} · TP1 ${fmt(s.tp1)}. Waspadai gap harga saat pasar buka.</div>` : ''}
-      ${A ? `<div class="muted s12" style="margin-top:12px">Harga terakhir ${fmt(A.live.c)}${effSrc() === 'binance' ? ' (PAXG tetap bergerak di akhir pekan, abaikan)' : ''}</div>` : ''}
-    </section>`;
-  } else if (!A) { const d = DATA[S.tf]; card = `<section class="card"><div class="muted">${d && d.err ? 'Gagal memuat: ' + esc(d.err) : 'Memuat data ' + S.tf + '…'}</div>${d && d.err ? '<button type="button" class="btn" data-act="retry" style="margin-top:12px">Coba lagi</button>' : ''}</section>`; }
-  else if (!s || s.status !== 'aktif') {
-    const strength = Math.abs(A.score);
-    card = `<section class="card">
-      <div class="crow"><div class="cl"><span class="big" style="color:${NEU}">TUNGGU</span><span class="chip2">Skor ${A.score > 0 ? '+' : ''}${A.score}/4</span></div>
-        <div class="cr"><div class="muted s11" id="cdown"></div></div></div>
-      <p class="note">Belum ada setup yang memenuhi syarat. Sinyal dinilai tiap candle ${S.tf} tutup: perlu skor ±2, tren searah${HTF[S.tf] ? ', dan tidak melawan ' + HTF[S.tf] : ''}.</p>
-      <div class="pts">${dots}</div>${accLine(S.tf)}
-      ${s && s.status === 'selesai' ? `<div class="muted s12" style="margin-top:10px">Terakhir: ${s.dir > 0 ? 'BUY' : 'SELL'} selesai (${esc(s.reason)}) ${fpips((s.exit - s.entry) * s.dir)}</div>` : ''}
-    </section>`;
-  } else {
-    const d = s.dir, col = d > 0 ? UP : DN, price = A.live.c, prog = (price - s.entry) * d;
-    const nextK = s.stage >= 2 ? 3 : s.stage >= 1 ? 2 : 1, prev = s.stage >= 1 ? s.entry + d * s.stage * s.R : s.entry, target = s.entry + d * nextK * s.R;
-    const pct = clamp((price - prev) * d / Math.abs(target - prev) * 100, 0, 100);
-    const tp = (k, lab, v) => `<div class="tpr ${s.stage >= k ? 'done' : ''}"><span style="color:${s.stage >= k || nextK === k ? UP : 'var(--muted)'}">TP${k} · ${lab}${s.stage >= k ? ' ✓' : ''}</span><span class="mono">${fmt(v)}</span></div>`;
-    card = `<section class="card" style="border-color:${col}66">
-      <div class="crow"><div class="cl"><span class="big" style="color:${col}">${d > 0 ? 'BUY' : 'SELL'}</span><span class="chip2">${Math.abs(s.score) >= 3 ? 'Kuat' : 'Sedang'} · ${Math.abs(s.score)}/4</span></div>
-        <div class="cr"><div class="mono" style="font-size:16px;font-weight:600;color:${prog >= 0 ? UP : DN}">${fpips(prog)}</div><div class="muted s11" id="cdown"></div></div></div>
-      <div class="grid2"><div class="box"><span>Entry · ${stamp(s.t)}</span><b class="mono">${fmt(s.entry)}</b></div>
-        <div class="box"><span style="color:${s.stage ? UP : DN}">Stop Loss${s.stage >= 2 ? ' (di TP1)' : s.stage >= 1 ? ' (di entry)' : ''}</span><b class="mono">${fmt(s.sl)}</b><em>${fpips(s.sl - s.entry)}</em></div></div>
-      <div class="tps">${tp(1, 'cut 50%', s.tp1)}<div class="prog"><div style="width:${pct}%"></div></div>${tp(2, 'cut 30%', s.tp2)}${tp(3, 'sisa', s.tp3)}</div>
-      <div class="adv"><b>Saran:</b> ${esc(s.advice)}</div>
-      ${accLine(S.tf)}
-      <button type="button" class="btn" data-act="closeSig" style="margin-top:12px;width:100%">Tutup sinyal manual</button>
-    </section>`;
+    return `<section class="card"><div class="crow"><div class="cl"><span class="big" style="color:${NEU}">PASAR TUTUP</span></div></div>
+      <p class="note">Pasar emas buka lagi <b style="color:var(--text)">${fmtOpen(t)}</b>, dalam <b class="mono" id="opencd" style="color:var(--acc)">${fmtLeft(t - Date.now())}</b>. Selama tutup, sinyal dan peringatan dijeda.</p>
+      ${act ? `<div class="adv"><b>Posisi ${s.dir > 0 ? 'BUY' : 'SELL'} M1 masih tercatat.</b> Entry ${fmt(s.entry)} · SL ${fmt(s.sl)}. Waspadai gap harga saat pasar buka.</div>` : ''}</section>`;
   }
-  const latest = S.alerts.filter(a => a.tf === S.tf).slice(0, 3).map(alertRow).join('') || '<div class="muted s12" style="padding:10px 0">Belum ada info. Sinyal baru, TP, SL, cut profit dan cut loss muncul di sini.</div>';
-  return `${card}
-  <section class="sec"><div class="sech"><span>Info terbaru ${S.tf}</span><button type="button" class="lnk" data-act="histTf" data-k="${S.tf}">Riwayat ${S.tf}</button></div>${latest}</section>`;
+  if (!A) { const d = DATA[TF]; return `<section class="card"><div class="muted">${d && d.err ? 'Gagal memuat: ' + esc(d.err) : 'Memuat data M1…'}</div>${d && d.err ? '<button type="button" class="btn" data-act="retry" style="margin-top:12px">Coba lagi</button>' : ''}</section>`; }
+  if (!s || s.status !== 'aktif') {
+    return `<section class="card">
+      <div class="crow"><div class="cl"><span class="big" style="color:${NEU}">TUNGGU</span><span class="chip2">Skor ${A.score > 0 ? '+' : ''}${A.score}/4</span></div></div>
+      <p class="note">Belum ada setup. Sinyal M1 dinilai tiap candle tutup: perlu skor ±2, tren searah, dan tidak melawan tren M15.</p>
+      <div class="pts">${A.parts.map(p => { const c = p.v > 0 ? UP : p.v < 0 ? DN : NEU; return `<span class="pt" style="color:${c};border-color:${c}55">${p.v > 0 ? '▲' : p.v < 0 ? '▼' : '•'} ${p.label.split(' ')[0]}</span>`; }).join('')}</div>
+      ${s && s.status === 'selesai' ? `<div class="muted s12" style="margin-top:10px">Terakhir: ${s.dir > 0 ? 'BUY' : 'SELL'} selesai (${esc(s.reason)}) ${fpips((s.exit - s.entry) * s.dir)}</div>` : ''}
+      ${accLine()}<button type="button" class="btn" data-act="detail" style="margin-top:12px;width:100%">Detail kondisi M1</button></section>`;
+  }
+  const d = s.dir, col = d > 0 ? UP : DN, price = A.live.c, prog = (price - s.entry) * d, rv = s.rev;
+  const cut = rv && rv.action;
+  const banner = cut ? `<div class="cutban ${cut}" role="alert"><span>HARGA BERBALIK ARAH</span><b>${cut === 'profit' ? 'Cut profit sekarang' : 'Cut loss lebih awal'}</b>
+      <p>${cut === 'profit' ? `Tutup di ${fmt(price)} untuk mengunci <strong style="color:${UP}">${fpips(prog)}</strong> tanpa menunggu ${s.stage >= 1 ? 'TP berikutnya' : 'TP1'}.` : `Tutup di ${fmt(price)} (${fpips(prog)}) sebelum menyentuh SL ${fmt(s.sl)} (${fpips(s.sl - s.entry)}).`} ${rv.count}/4 tanda berbalik menyala.</p></div>` : '';
+  const tpCell = (k, v) => `<div class="box"><span style="color:${UP}">TP${k}${s.stage >= k ? ' ✓' : ''}</span><b class="mono">${fmt(v)}</b><em>${fpips(v - s.entry)}</em></div>`;
+  return `<section class="card" style="border-color:${(cut ? (cut === 'loss' ? DN : C.WARN) : col)}88">
+    <div class="crow"><div class="cl"><div><div class="muted s11">POSISI M1 · ${stamp(s.t)}</div><span class="big" style="color:${col}">${d > 0 ? 'BUY' : 'SELL'}</span></div></div>
+      <div class="cr"><div class="mono" style="font-size:18px;font-weight:600;color:${prog >= 0 ? UP : DN}">${fpips(prog)}</div><div class="muted s11">puncak ${fpips(s.peak)}</div></div></div>
+    ${banner}
+    ${revBlock(s, rv)}
+    <div class="grid3"><div class="box"><span>Entry</span><b class="mono">${fmt(s.entry)}</b></div>
+      <div class="box"><span style="color:${s.stage ? UP : DN}">Stop Loss${s.stage >= 2 ? ' (TP1)' : s.stage >= 1 ? ' (entry)' : ''}</span><b class="mono">${fmt(s.sl)}</b></div>
+      ${tpCell(s.stage >= 2 ? 3 : s.stage >= 1 ? 2 : 1, s.stage >= 2 ? s.tp3 : s.stage >= 1 ? s.tp2 : s.tp1)}</div>
+    ${!cut ? `<div class="adv"><b>Saran:</b> ${esc(s.advice)}</div>` : ''}
+    ${accLine()}
+    <div class="btns"><button type="button" class="btn ${cut ? 'pri' : ''}" data-act="closeSig">${cut ? 'Sudah saya cut' : 'Tutup manual'}</button><button type="button" class="btn" data-act="detail">Detail sinyal</button></div>
+  </section>`;
+}
+
+function tabSignal() {
+  const A = getA(TF);
+  const latest = S.alerts.slice(0, 3).map(alertRow).join('') || '<div class="muted s12" style="padding:10px 0">Belum ada info. Sinyal baru, TP, SL dan saran cut saat berbalik muncul di sini.</div>';
+  return `${signalCard(A)}
+  <section class="sec"><div class="sech"><span>Info terbaru</span>${S.alerts.length > 3 ? '<button type="button" class="lnk" data-act="tab" data-k="hist">Lihat semua</button>' : ''}</div>${latest}</section>`;
+}
+
+function viewDetail() {
+  const A = getA(TF), H = getA(HTF), s = S.sig && S.sig.status === 'aktif' ? S.sig : null, { UP, DN, NEU } = C;
+  const why = ((s && s.parts) || (A ? A.parts : [])).map(p => `<div class="drow"><span>${p.label}<em>${esc(p.info)}</em></span><b style="color:${p.v > 0 ? UP : p.v < 0 ? DN : NEU}">${p.v > 0 ? '▲ Naik' : p.v < 0 ? '▼ Turun' : '• Netral'}</b></div>`).join('')
+    + `<div class="drow"><span>Konfirmasi M15<em>${H ? (H.trend > 0 ? 'tren M15 naik' : H.trend < 0 ? 'tren M15 turun' : 'tren M15 netral') : 'memuat'}</em></span><b style="color:${!H ? NEU : s ? (H.trend !== -s.dir ? UP : DN) : NEU}">${!H ? '…' : s ? (H.trend !== -s.dir ? '✓ Searah' : '✗ Melawan') : (H.trend > 0 ? '▲' : H.trend < 0 ? '▼' : '•')}</b></div>`;
+  const ses = session(), atrP = A ? pips(A.atr) : 0, vol = A ? (A.atr > 1.4 * A.atrMed ? 'tinggi' : A.atr < 0.7 * A.atrMed ? 'rendah' : 'normal') : '';
+  const plan = s ? [['TP3 · sisa', s.tp3, UP], ['TP2 · cut 30%', s.tp2, UP], ['TP1 · cut 50%', s.tp1, UP], ['Entry', s.entry, null], ['Stop Loss', s.sl0, DN]]
+    .map(([l, v, c]) => `<div class="prow ${c ? '' : 'ent'}"><span style="${c ? 'color:' + c : ''}">${l}</span><span class="mono">${fmt(v)}</span><span class="muted">${c ? usd(v - s.entry) : 'R:R 1:3'}</span></div>`).join('') : '';
+  const a = accOf();
+  return `<div class="dhead"><button type="button" class="bk" data-act="back" aria-label="Kembali">${ICON(IC.back)}</button><div><h1>Detail ${s ? 'sinyal' : 'kondisi'} M1</h1><div class="muted s12">${s ? (s.dir > 0 ? 'BUY' : 'SELL') + ' · dibuka ' + stamp(s.t) : 'belum ada posisi'}</div></div></div>
+  <section class="sec"><div class="sech"><span>${s ? 'Kenapa ' + (s.dir > 0 ? 'BUY' : 'SELL') + ' (saat sinyal muncul)' : 'Kondisi indikator sekarang'}</span>${s ? `<span>skor ${s.score > 0 ? '+' : ''}${s.score}/4</span>` : A ? `<span>skor ${A.score > 0 ? '+' : ''}${A.score}/4</span>` : ''}</div><div class="dcard">${why || '<div class="muted s12">Memuat…</div>'}</div></section>
+  <section class="sec"><div class="sech"><span>Kondisi pasar</span></div><div class="grid2">
+    <div class="box"><span>Sesi</span><b>${ses.name}</b><em>${ses.note}</em></div>
+    <div class="box"><span>Volatilitas M1 (ATR 14)</span><b class="mono">${atrP.toLocaleString('id-ID')} pips</b><em>${vol}</em></div></div></section>
+  ${s ? `<section class="sec"><div class="sech"><span>Rencana posisi (contoh 0,01 lot = $0,01/pip)</span></div><div class="dcard">${plan}</div></section>` : ''}
+  <section class="sec"><div class="sech"><span>Kapan disarankan cut sebelum TP</span></div><div class="dcard rules">
+    <p><b style="color:var(--warn)">Cut profit</b>, saat posisi sudah untung: kalau profit turun 35% dari puncaknya (setelah puncak minimal setengah jarak SL), atau 3 dari 4 tanda berbalik menyala.</p>
+    <p><b style="color:var(--dn)">Cut loss lebih awal</b>, saat posisi rugi: kalau 3 dari 4 tanda berbalik menyala sebelum harga menyentuh SL.</p>
+    <p class="muted s12">Tanda berbalik: profit turun dari puncak · 2 candle M1 berlawanan · MACD berbalik · CHoCH berlawanan.</p></div></section>
+  ${a ? `<section class="sec warnbox"><b>Akurasi historis M1 (${a.mode}): ${String(a.winrate).replace('.', ',')}% · PF ${String(a.profit_factor).replace('.', ',')}</b>
+    <p>${a.old ? `Aturan lama: ${String(a.old.winrate).replace('.', ',')}% · PF ${String(a.old.profit_factor).replace('.', ',')}. ` : ''}Backtest ${a.sinyal} sinyal, ${a.dari} s/d ${a.sampai}, data ${esc(ACC.simbol || '')}. Belum termasuk spread; hasil masa lalu bukan jaminan.</p></section>` : ''}`;
 }
 
 function tabHist() {
-  const { UP, DN } = C, f = S.hf || 'all', pick = x => f === 'all' || x.tf === f;
-  const H = S.hist.filter(pick), AL = S.alerts.filter(pick);
-  const chips = ['all', ...TFS].map(t => { const n = S.hist.filter(h => t === 'all' || h.tf === t).length;
-    return `<button type="button" class="${f === t ? 'on' : ''}" data-act="hf" data-k="${t}" aria-pressed="${f === t}">${t === 'all' ? 'Semua' : t}${n ? `<small>${n}</small>` : ''}</button>`; }).join('');
-  const won = H.filter(h => h.pips > 0).length, sum = H.reduce((a, h) => a + h.pips, 0);
-  const rows = H.slice(0, 60).map(h => `<div class="hrow"><div><b style="color:${h.dir > 0 ? UP : DN}">${h.dir > 0 ? 'BUY' : 'SELL'}</b> <span class="muted s12">${h.tf} · ${stamp(h.t)}</span><div class="muted s12">${fmt(h.entry)} → ${fmt(h.exit)} · ${esc(h.reason)}</div></div><span class="mono" style="color:${h.pips >= 0 ? UP : DN};font-weight:600">${(h.pips > 0 ? '+' : '') + h.pips.toLocaleString('id-ID')}</span></div>`).join('');
-  const act = (f === 'all' ? TFS : [f]).map(t => { const sg = S.sigs[sigKey(t)]; return sg && sg.status === 'aktif' ? `<div class="hrow"><div><b style="color:${sg.dir > 0 ? UP : DN}">${sg.dir > 0 ? 'BUY' : 'SELL'}</b> <span class="muted s12">${t} · ${stamp(sg.t)} · berjalan</span><div class="muted s12">Entry ${fmt(sg.entry)} · SL ${fmt(sg.sl)} · TP1 ${fmt(sg.tp1)}</div></div><button type="button" class="lnk" data-act="tf" data-k="${t}">Buka</button></div>` : ''; }).join('');
-  const accTfs = f === 'all' ? TFS : [f];
-  const acc = ACC && ACC.hasil ? `<section class="sec"><div class="sech"><span>Akurasi historis (backtest ${esc(ACC.simbol || '')})</span></div>
-    <div class="accg">${accTfs.map(tf => { const a = ACC.hasil[tf]; if (!a) return ''; const c = a.profit_factor >= 1.15 ? UP : a.profit_factor < 1 ? DN : C.WARN;
-      return `<div class="accc"${f !== 'all' ? ' style="grid-column:1/-1"' : ''}><span class="muted s11">${tf}</span><b>${String(a.winrate).replace('.', ',')}%</b><span class="s11" style="color:${c}">PF ${String(a.profit_factor).replace('.', ',')}</span>${f !== 'all' ? `<span class="muted s11">${a.sinyal} sinyal · ${a.dari} s/d ${a.sampai}</span>` : ''}</div>`; }).join('')}</div>
-    <div class="muted s11" style="margin-top:8px">Persentase posisi yang berakhir untung. PF di atas 1 = untung total. Belum termasuk spread broker; hasil masa lalu bukan jaminan.</div></section>` : '';
-  return `<div class="hf" role="group" aria-label="Pilih timeframe">${chips}</div>
-  ${acc}
-  ${act ? `<section class="sec"><div class="sech"><span>Sinyal berjalan</span></div>${act}</section>` : ''}
-  <section class="sec"><div class="sech"><span>Riwayat sinyal ${f === 'all' ? '' : f}</span>${H.length ? `<span class="muted s12">${won}/${H.length} untung · ${(sum > 0 ? '+' : '') + sum.toLocaleString('id-ID')} pips</span>` : ''}</div>${rows || `<div class="muted s12" style="padding:10px 0">Belum ada sinyal ${f === 'all' ? '' : f + ' '}yang selesai. Semua timeframe sekarang dipantau di latar, jadi riwayatnya akan terisi saat pasar buka.</div>`}</section>
-  <section class="sec"><div class="sech"><span>Info &amp; peringatan ${f === 'all' ? '' : f}</span></div>${AL.slice(0, 60).map(alertRow).join('') || '<div class="muted s12" style="padding:10px 0">Belum ada.</div>'}</section>`;
+  const { UP, DN } = C, H = S.hist;
+  const won = H.filter(h => h.pips > 0).length, sum = H.reduce((a, h) => a + h.pips, 0), a = accOf();
+  const rows = H.slice(0, 80).map(h => `<div class="hrow"><div><b style="color:${h.dir > 0 ? UP : DN}">${h.dir > 0 ? 'BUY' : 'SELL'}</b> <span class="muted s12">${stamp(h.t)}</span><div class="muted s12">${fmt(h.entry)} → ${fmt(h.exit)} · ${esc(h.reason)}</div></div><span class="mono" style="color:${h.pips >= 0 ? UP : DN};font-weight:600">${(h.pips > 0 ? '+' : '') + h.pips.toLocaleString('id-ID')}</span></div>`).join('');
+  return `<div class="grid2">
+    <div class="box"><span>Sinyal M1 selesai</span><b>${H.length}</b><em>${won} untung · ${H.length - won} rugi/impas</em></div>
+    <div class="box"><span>Total</span><b class="mono" style="color:${sum >= 0 ? UP : DN}">${(sum > 0 ? '+' : '') + sum.toLocaleString('id-ID')} pips</b><em>${usd(sum / 100)} per 0,01 lot</em></div></div>
+  ${a ? `<section class="sec"><div class="sech"><span>Akurasi historis M1 (backtest)</span></div><div class="grid2">
+    <div class="box"><span>${a.mode}</span><b>${String(a.winrate).replace('.', ',')}%</b><em>PF ${String(a.profit_factor).replace('.', ',')} · ${a.sinyal} sinyal</em></div>
+    ${a.old ? `<div class="box"><span>aturan lama</span><b>${String(a.old.winrate).replace('.', ',')}%</b><em>PF ${String(a.old.profit_factor).replace('.', ',')} · ${a.old.sinyal} sinyal</em></div>` : ''}</div></section>` : ''}
+  <section class="sec"><div class="sech"><span>Riwayat sinyal M1</span></div>${rows || '<div class="muted s12" style="padding:10px 0">Belum ada sinyal yang selesai.</div>'}</section>
+  <section class="sec"><div class="sech"><span>Semua info &amp; peringatan</span></div>${S.alerts.slice(0, 60).map(alertRow).join('') || '<div class="muted s12" style="padding:10px 0">Belum ada.</div>'}</section>`;
 }
 
 function tabSet() {
@@ -369,8 +382,8 @@ function tabSet() {
   <section class="sec"><div class="sech"><span>Sumber data</span></div>
     <div class="seg2">${Object.keys(SOURCES).map(k => `<button type="button" class="${S.src === k ? 'on' : ''}" data-act="src" data-k="${k}" aria-pressed="${S.src === k}">${SOURCES[k].label}</button>`).join('')}</div>
     <div class="muted s12" style="margin-top:8px">${src.note}</div>
-    ${S.src === 'twelve' ? `<div class="quota"><span>Kuota hari ini (dari HP ini)</span><b class="mono">${S.use && S.use.d === new Date().toISOString().slice(0, 10) ? S.use.n : 0} / 800</b><span class="muted s11">Reset setiap 00:00 UTC = 07:00 WIB. Backtest di GitHub juga memakai key yang sama.</span></div>` : ''}
-    ${S.src === 'twelve' ? `<div class="muted s12" style="margin-top:8px">${tdKey() ? '✓ API key tersimpan di HP ini.' : 'Belum ada API key. Daftar gratis di Twelve Data, lalu tempel key di bawah.'}</div>
+    ${S.src === 'twelve' ? `<div class="quota"><span>Kuota hari ini (dari HP ini)</span><b class="mono">${S.use && S.use.d === new Date().toISOString().slice(0, 10) ? S.use.n : 0} / 800</b><span class="muted s11">Reset setiap 07:00 WIB.</span></div>
+      <div class="muted s12" style="margin-top:8px">${tdKey() ? '✓ API key tersimpan di HP ini.' : 'Belum ada API key. Daftar gratis di Twelve Data, lalu tempel key di bawah.'}</div>
       <label class="fld">API key Twelve Data<input type="text" autocomplete="off" spellcheck="false" value="${esc(S.tdKey)}" data-key="td" placeholder="tempel API key di sini"></label>
       <div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="btn" data-act="saveKey">Simpan &amp; muat ulang</button><button type="button" class="btn" data-act="openUrl" data-k="https://twelvedata.com/register">Daftar Twelve Data</button></div>` : ''}
   </section>
@@ -379,8 +392,7 @@ function tabSet() {
     <button type="button" class="btn" data-act="resetPer">Kembalikan 20 / 50 / 14</button>
     <div class="muted s11" style="margin-top:6px">Akurasi historis dihitung dengan 20 / 50 / 14.</div></section>
   <section class="sec"><div class="sech"><span>Notifikasi</span></div>
-    <button type="button" class="tgl ${S.notif ? 'on' : ''}" data-act="notif" aria-pressed="${S.notif}">${ICON(IC.bell, 18)}<span>Peringatan sinyal, TP, SL, cut profit/loss</span><i></i></button>
-    <button type="button" class="tgl ${S.notifAll ? 'on' : ''}" data-act="notifAll" aria-pressed="${S.notifAll}" style="margin-top:8px">${ICON(IC.hist, 18)}<span>Notifikasi dari semua timeframe (bukan hanya ${S.tf})</span><i></i></button>
+    <button type="button" class="tgl ${S.notif ? 'on' : ''}" data-act="notif" aria-pressed="${S.notif}">${ICON(IC.bell, 18)}<span>Sinyal, TP, SL, cut saat berbalik</span><i></i></button>
     <button type="button" class="btn" data-act="clearLog" style="margin-top:10px">Hapus info &amp; riwayat</button></section>
   <section class="sec"><div class="sech"><span>Aplikasi</span></div>
     <div style="display:flex;align-items:center;justify-content:space-between;gap:8px"><span class="muted s12">vnxytech ${VERSION}</span>${AND ? '<button type="button" class="btn" data-act="checkUpdate">Cek update</button>' : ''}</div>
@@ -390,17 +402,18 @@ function tabSet() {
 function render() {
   renderPending = false;
   applyTheme();
-  const { UP, DN } = C, src = effSrc(), d = DATA[S.tf] || DATA.M5;
-  const live = d && d.c.length ? d.c[d.c.length - 1] : null, ref = d && d.c.length > 25 ? d.c[d.c.length - 25].c : null, ch = live && ref ? live.c - ref : 0;
+  const { UP, DN } = C, src = effSrc(), d = DATA[TF];
+  const live = d && d.c.length ? d.c[d.c.length - 1] : null, ref = d && d.c.length > 60 ? d.c[d.c.length - 61].c : null, ch = live && ref ? live.c - ref : 0;
   const stat = d && d.err ? `<span style="color:${DN}">● ${esc(d.err)}</span>` : d && d.at ? `<span style="color:${UP}">●</span> ${hhmm(d.at)}` : '…';
-  const body = S.tab === 'hist' ? tabHist() : S.tab === 'set' ? tabSet() : tabSignal();
+  const detail = S.tab === 'sig' && S.view === 'detail';
+  const body = detail ? viewDetail() : S.tab === 'hist' ? tabHist() : S.tab === 'set' ? tabSet() : tabSignal();
   $('#app').innerHTML = `<div class="wrap">
   <header class="hd"><div class="brand"><img src="logo.png" alt="Logo vnxytech" width="36" height="36"><span>vnxytech</span></div><span class="muted s11" id="clock"></span></header>
-  ${S.tab === 'set' ? '<h1 class="ttl">Atur</h1>' : S.tab === 'hist' ? '<h1 class="ttl">Riwayat</h1>' : `
+  ${detail ? '' : S.tab === 'set' ? '<h1 class="ttl">Atur</h1>' : S.tab === 'hist' ? '<h1 class="ttl">Riwayat M1</h1>' : `
   <div class="px"><div class="muted s12">${SOURCES[src].short}${src !== S.src ? ' · cadangan' : ''} · ${stat}</div>
-    <div class="pxr"><span class="mono pxv">${live ? fmt(live.c) : '—'}</span>${live && ref ? `<span style="color:${ch >= 0 ? UP : DN};font-weight:600;font-size:13px">${ch >= 0 ? '+' : ''}${(ch / ref * 100).toFixed(2)}%</span>` : ''}</div></div>
-  <div class="seg" role="group" aria-label="Timeframe">${TFS.map(t => { const sg = S.sigs[sigKey(t)], dot = sg && sg.status === 'aktif' ? `<i class="sd" style="background:${sg.dir > 0 ? UP : DN}"></i>` : ''; return `<button type="button" class="${t === S.tf ? 'on' : ''}" data-act="tf" data-k="${t}" aria-pressed="${t === S.tf}">${t}${dot}</button>`; }).join('')}</div>`}
-  ${S.tab === 'sig' && S.src === 'twelve' && !tdKey() ? `<button type="button" class="keyban" data-act="tab" data-k="set"><b>Isi API key Twelve Data</b><span>Sekarang memakai PAXG (cadangan) yang selisih ribuan pips dari FXCM. Ketuk untuk mengisi key di Atur.</span></button>` : ''}
+    <div class="pxr"><span class="mono pxv">${live ? fmt(live.c) : '—'}</span>${live && ref ? `<span style="color:${ch >= 0 ? UP : DN};font-weight:600;font-size:13px">${ch >= 0 ? '+' : ''}${(ch / ref * 100).toFixed(2)}% <span class="muted s11">1 jam</span></span>` : ''}</div></div>
+  <div class="m1bar"><span class="m1">M1 · Scalping</span><span class="m1cd">candle tutup <b class="mono" id="cdown">–</b></span></div>
+  ${S.src === 'twelve' && !tdKey() ? `<button type="button" class="keyban" data-act="tab" data-k="set"><b>Isi API key Twelve Data</b><span>Sekarang memakai PAXG (cadangan) yang selisih ribuan pips dari FXCM. Ketuk untuk mengisi key di Atur.</span></button>` : ''}`}
   ${body}
   </div>
   <nav class="nav" aria-label="Menu utama">${[['sig', 'Sinyal'], ['hist', 'Riwayat'], ['set', 'Atur']].map(([k, l]) => `<button type="button" class="${S.tab === k ? 'on' : ''}" data-act="tab" data-k="${k}" aria-current="${S.tab === k ? 'page' : 'false'}">${l}</button>`).join('')}</nav>`;
@@ -423,20 +436,23 @@ window.vnxyStatus = msg => { if (S.update && msg) { S.dlState = msg; renderUpd()
 document.addEventListener('click', e => {
   const b = e.target.closest('[data-act]'); if (!b) return;
   const k = b.dataset.k, act = b.dataset.act;
-  if (act === 'tab') { S.tab = k; render(); window.scrollTo(0, 0); }
-  else if (act === 'hf') { S.hf = k; save(); render(); }
-  else if (act === 'histTf') { S.hf = k; S.tab = 'hist'; save(); render(); window.scrollTo(0, 0); }
-  else if (act === 'notifAll') { S.notifAll = !S.notifAll; save(); render(); }
+  if (act === 'tab') { S.tab = k; S.view = 'main'; render(); window.scrollTo(0, 0); }
+  else if (act === 'detail') { S.view = 'detail'; render(); window.scrollTo(0, 0); }
+  else if (act === 'back') { S.view = 'main'; render(); window.scrollTo(0, 0); }
   else if (act === 'theme') { S.theme = k; save(); render(); }
-  else if (act === 'tf') { if (S.tab !== 'sig') { S.tab = 'sig'; window.scrollTo(0, 0); } if (S.tf !== k) { S.tf = k; save(); evaluate(); render(); if (effSrc() === 'binance' || k === 'M1') refresh(false); schedule(); } }
   else if (act === 'src') { if (S.src !== k) { S.src = k; save(); restartData(); } }
   else if (act === 'saveKey') { const inp = document.querySelector('[data-key="td"]'); S.tdKey = (inp ? inp.value : '').trim(); save(); if (inp) inp.blur(); restartData(); toast('Memuat ulang data…'); }
   else if (act === 'openUrl') { if (AND && AND.openUrl) AND.openUrl(k); else window.open(k, '_blank'); }
-  else if (act === 'resetPer') { S.per = { ...DEF_PER }; save(); evaluate(); render(); }
+  else if (act === 'resetPer') { S.per = { ...DEF_PER }; save(); render(); }
   else if (act === 'notif') { S.notif = !S.notif; save(); if (S.notif && AND && AND.requestNotify) AND.requestNotify(); render(); }
   else if (act === 'clearLog') { S.alerts = []; S.hist = []; save(); render(); }
   else if (act === 'retry') { refresh(true); }
-  else if (act === 'closeSig') { const s = S.sigs[sigKey()], A = getA(S.tf); if (s && s.status === 'aktif' && A) { closeSignal(s, A.live.c, 'Ditutup manual'); pushAlert('info', `Sinyal ${S.tf} ditutup manual`, `Keluar di ${fmt(A.live.c)} (${fpips((A.live.c - s.entry) * s.dir)}).`, false, S.tf); save(); render(); } }
+  else if (act === 'closeSig') {
+    const s = S.sig, A = getA(TF);
+    if (s && s.status === 'aktif' && A) { const p = A.live.c, cut = s.rev && s.rev.action;
+      closeSignal(s, p, cut === 'profit' ? 'Cut profit (berbalik)' : cut === 'loss' ? 'Cut loss awal' : 'Ditutup manual');
+      pushAlert('info', cut ? 'Posisi di-cut' : 'Sinyal ditutup manual', `Keluar di ${fmt(p)} (${fpips((p - s.entry) * s.dir)}).`, false); save(); render(); }
+  }
   else if (act === 'checkUpdate') { if (AND) { toast('Mengecek update…'); AND.checkUpdate(true); } }
   else if (act === 'doUpdate') { if (AND && S.update) { S.dlState = 'Menyiapkan unduhan…'; renderUpd(); AND.downloadUpdate(S.update.url, S.update.version); } }
   else if (act === 'laterUpdate') { S.update = null; renderUpd(); }
@@ -444,7 +460,6 @@ document.addEventListener('click', e => {
 document.addEventListener('input', e => {
   const k = e.target.dataset && e.target.dataset.per; if (!k) return;
   S.per = { ...S.per, [k]: e.target.value }; save();
-  clearTimeout(window.__perT); window.__perT = setTimeout(() => { evaluate(); }, 500);
 });
 document.addEventListener('focusout', () => { setTimeout(() => { if (!typing() && renderPending) render(); }, 50); });
 

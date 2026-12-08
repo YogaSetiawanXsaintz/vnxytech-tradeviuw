@@ -2,12 +2,13 @@
 
 **One step to the next step.**
 
-Aplikasi Android (APK) sinyal XAU/USD, desain Kartu Bersih:
-- Sinyal BUY / SELL dari candle tutup (M1–D1), dikonfirmasi tren timeframe lebih tinggi
-- Saran Entry, Stop Loss, TP1–TP3 (cut 50% / 30% / sisa) dalam harga dan pips
-- Info cut profit, cut loss, TP tercapai, harga bergerak tiba-tiba, CHoCH berbalik + notifikasi Android
-- Akurasi historis per timeframe dari backtest (`backtest/hasil.json`)
-- Tab Sinyal · Riwayat · Atur, 7 tema warna, periode MA/RSI bisa diubah, cek update otomatis
+Aplikasi Android (APK) sinyal XAU/USD **M1 (scalping)**, desain Kartu Bersih:
+- Sinyal BUY / SELL dari candle M1 yang sudah tutup, dikonfirmasi tren M15
+- Saran Entry, Stop Loss, TP1–TP3 (cut 50% / 30% / sisa) dalam harga, pips, dan dolar per 0,01 lot
+- **Saran cut saat harga berbalik arah** tanpa menunggu TP: meter bahaya berbalik (4 tanda), cut profit kalau profit turun 35% dari puncak, cut loss lebih awal kalau 3 tanda menyala, profit minimal yang dijaga (trailing)
+- Halaman Detail sinyal: alasan sinyal, sesi pasar, volatilitas, rencana posisi, aturan cut
+- Notifikasi Android, jeda otomatis saat pasar emas tutup, 7 tema warna, cek update otomatis
+- Akurasi historis dari backtest (`backtest/hasil.json`, aturan lama dan dengan cut saat berbalik)
 
 > Sinyal dibuat dari aturan indikator, bukan saran investasi.
 
