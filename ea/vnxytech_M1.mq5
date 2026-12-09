@@ -7,15 +7,16 @@
 //| Dikunci untuk akun DEMO.                                         |
 //+------------------------------------------------------------------+
 #property copyright "vnxytech"
-#property version   "1.10"
+#property version   "1.20"
 #property description "vnxytech XAU M1 - One step to the next step. Khusus akun demo."
 #include <Trade/Trade.mqh>
 
 input double InpRiskPct      = 1.0;      // Risiko per trade (% balance)
-input double InpDailyLossPct = 5.0;      // Batas rugi harian (% dari balance awal hari)
+input double InpDailyLossMoney = 10.0;   // Batas rugi harian dalam uang akun, mis. 10 = $10 (0 = pakai persen)
+input double InpDailyLossPct = 5.0;      // Batas rugi harian (%), dipakai kalau batas uang = 0
 input int    InpMaxTrades    = 10;       // Maks. trade per hari
 input bool   InpSessionOnly  = true;     // Hanya sesi London + New York (14:00-04:00 WIB)
-input double InpMaxLot       = 5.0;      // Batas lot maksimal
+input double InpMaxLot       = 0.01;      // Batas lot maksimal
 input double InpMaxLossMoney = 0;        // Maks. rugi per trade dalam uang akun (0 = tidak dibatasi)
 input bool   InpPush         = true;     // Kirim notifikasi ke aplikasi MT5 di HP
 input bool   InpAllowLive    = false;    // Izinkan akun LIVE (biarkan false)
@@ -282,6 +283,7 @@ void Manage()
    GVSet("HASPOS", own);
 }
 
+double DailyLimit(double start) { return InpDailyLossMoney > 0 ? InpDailyLossMoney : InpDailyLossPct / 100.0 * start; }
 // batas rugi harian (pakai equity, dihitung dari balance awal hari UTC)
 void DailyCheck()
 {
@@ -293,11 +295,12 @@ void DailyCheck()
       GVSet("HALT", 0);
    }
    double start = GVGet("DSTART"), eq = AccountInfoDouble(ACCOUNT_EQUITY);
-   if(GVGet("HALT") == 0 && start > 0 && eq - start <= -InpDailyLossPct / 100.0 * start)
+   double lim = DailyLimit(start);
+   if(GVGet("HALT") == 0 && start > 0 && eq - start <= -lim)
    {
       int n = CloseAll();
       GVSet("HALT", 1);
-      Log("Batas rugi harian " + DoubleToString(InpDailyLossPct, 1) + "% tercapai. " + (string)n + " posisi ditutup, bot berhenti sampai besok.", true);
+      Log("Batas rugi harian " + DoubleToString(lim, 2) + " tercapai. " + (string)n + " posisi EA ditutup, EA berhenti sampai 07:00 WIB besok.", true);
    }
 }
 
@@ -306,7 +309,7 @@ void Panel()
    double start = GVGet("DSTART"), eq = AccountInfoDouble(ACCOUNT_EQUITY);
    string s = "vnxytech EA M1  |  One step to the next step\n";
    s += "Akun: " + (AccountInfoInteger(ACCOUNT_TRADE_MODE) == ACCOUNT_TRADE_MODE_DEMO ? "DEMO" : "LIVE") + "   Balance " + DoubleToString(AccountInfoDouble(ACCOUNT_BALANCE), 2) + "   Equity " + DoubleToString(eq, 2) + "\n";
-   s += "Hari ini: " + (start > 0 ? DoubleToString(eq - start, 2) : "-") + "   Trade " + (string)(int)GVGet("DN") + "/" + (string)InpMaxTrades + "   Risiko " + DoubleToString(InpRiskPct, 1) + "%\n";
+   s += "Hari ini: " + (start > 0 ? DoubleToString(eq - start, 2) : "-") + "   Batas rugi " + DoubleToString(DailyLimit(start), 2) + "   Trade " + (string)(int)GVGet("DN") + "/" + (string)InpMaxTrades + "   Risiko " + DoubleToString(InpRiskPct, 1) + "%\n";
    s += "Status: " + status + "\n\nLog:\n";
    for(int i = 0; i < 8; i++) if(logs[i] != "") s += logs[i] + "\n";
    Comment(s);
