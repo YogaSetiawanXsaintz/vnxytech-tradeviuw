@@ -87,7 +87,10 @@ function indicators(v) {
   return { trend, score, atr, hist, lastEvAt };
 }
 
-function backtest(v, ind, htf, early) {
+function backtest(v, ind, htf, early, opt) {
+  opt = opt || {}; let hk2 = 0;
+  const h2 = opt.h1; // filter tren H1
+  const h1TrendAt = t => { if (!h2) return 0; while (hk2 + 1 < h2.v.length && h2.v[hk2 + 1].t + h2.ms <= t) hk2++; return h2.v[hk2].t + h2.ms <= t ? h2.ind.trend[hk2] : 0; };
   const res = []; let pos = null; let hk = 0;
   const htfTrendAt = t => { if (!htf) return 0; while (hk + 1 < htf.v.length && htf.v[hk + 1].t + htf.ms <= t) hk++; return htf.v[hk].t + htf.ms <= t ? htf.ind.trend[hk] : 0; };
   const ms = v[1].t - v[0].t;
@@ -116,7 +119,11 @@ function backtest(v, ind, htf, early) {
     }
     // sinyal baru dari candle i yang sudah tutup
     const sc = ind.score[i], tr = ind.trend[i], ht = htfTrendAt(b.t + ms);
-    const want = sc >= 2 && tr >= 0 && ht !== -1 ? 1 : sc <= -2 && tr <= 0 && ht !== 1 ? -1 : 0;
+    let want = sc >= 2 && tr >= 0 && ht !== -1 ? 1 : sc <= -2 && tr <= 0 && ht !== 1 ? -1 : 0;
+    if (want && h2) { const t1 = h1TrendAt(b.t + ms); if (t1 !== want) want = 0; } // harus searah tren H1
+    if (want && opt.ses) { const hh = new Date(b.t).getUTCHours(); if (hh < 7 || hh >= 21) want = 0; } // London + New York
+    if (want && opt.atr) { const a = ind.atr.slice(Math.max(0, i - 120), i).filter(x => x != null).sort((x, y) => x - y); if (a.length > 20 && ind.atr[i] < a[Math.floor(a.length / 2)] * 0.8) want = 0; } // volatilitas cukup
+    if (want && opt.score3 && Math.abs(sc) < 3) want = 0; // sinyal kuat saja
     if (want && (!pos || pos.dir !== want)) {
       if (pos) { close(pos, b.c, 'Sinyal berlawanan'); pos = null; }
       const atr = ind.atr[i] || (b.h - b.l), lo = Math.min(...v.slice(i - 9, i + 1).map(x => x.l)), hi = Math.max(...v.slice(i - 9, i + 1).map(x => x.h));
@@ -153,5 +160,13 @@ for (const tf of Object.keys(IV)) {
   out.hasil[tf] = ringkas(r1.trades, r1.from, r1.to);
   out.hasil_cut[tf] = ringkas(r2.trades, r2.from, r2.to);
   console.log(tf, 'lama', out.hasil[tf].winrate, out.hasil[tf].profit_factor, '| cut', out.hasil_cut[tf].winrate, out.hasil_cut[tf].profit_factor);
+}
+out.filter = {};
+const VAR = [['cut', {}], ['cut + H1', { h1: 1 }], ['cut + sesi', { ses: 1 }], ['cut + H1 + sesi', { h1: 1, ses: 1 }], ['cut + H1 + sesi + ATR', { h1: 1, ses: 1, atr: 1 }], ['cut + H1 + sesi + ATR + skor 3', { h1: 1, ses: 1, atr: 1, score3: 1 }]];
+for (const tf of ['M1', 'M5']) {
+  out.filter[tf] = {};
+  const h = HTF[tf] ? { v: data[HTF[tf]], ind: inds[HTF[tf]], ms: TFMS[HTF[tf]] } : null, h1 = { v: data.H1, ind: inds.H1, ms: TFMS.H1 };
+  for (const [name, o] of VAR) { const r = backtest(data[tf], inds[tf], h, true, { ...o, h1: o.h1 ? h1 : null }); out.filter[tf][name] = ringkas(r.trades, r.from, r.to);
+    console.log('FILTER', tf, name, out.filter[tf][name].sinyal, out.filter[tf][name].winrate, out.filter[tf][name].profit_factor, out.filter[tf][name].rata_R); }
 }
 writeFileSync('backtest/hasil.json', JSON.stringify(out, null, 2) + '\n');
