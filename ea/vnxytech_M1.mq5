@@ -7,7 +7,7 @@
 //| Dikunci untuk akun DEMO.                                         |
 //+------------------------------------------------------------------+
 #property copyright "vnxytech"
-#property version   "1.00"
+#property version   "1.10"
 #property description "vnxytech XAU M1 - One step to the next step. Khusus akun demo."
 #include <Trade/Trade.mqh>
 
@@ -16,6 +16,7 @@ input double InpDailyLossPct = 5.0;      // Batas rugi harian (% dari balance aw
 input int    InpMaxTrades    = 10;       // Maks. trade per hari
 input bool   InpSessionOnly  = true;     // Hanya sesi London + New York (14:00-04:00 WIB)
 input double InpMaxLot       = 5.0;      // Batas lot maksimal
+input double InpMaxLossMoney = 0;        // Maks. rugi per trade dalam uang akun (0 = tidak dibatasi)
 input bool   InpPush         = true;     // Kirim notifikasi ke aplikasi MT5 di HP
 input bool   InpAllowLive    = false;    // Izinkan akun LIVE (biarkan false)
 input long   InpMagic        = 20261210; // Magic number
@@ -123,7 +124,8 @@ int SmcDir(const MqlRates &v[], int n)
 //+------------------------------------------------------------------+
 //| Sinyal: 1 BUY, -1 SELL, 0 tidak ada                              |
 //+------------------------------------------------------------------+
-int Signal(double &sl, string &why)
+string Arrow(int x) { return x > 0 ? "naik" : x < 0 ? "turun" : "netral"; }
+int Signal(double &sl, string &why, string &reason)
 {
    MqlRates m1[], m15[], h1[];
    int n1  = CopyRates(_Symbol, PERIOD_M1, 1, 300, m1);
@@ -139,6 +141,10 @@ int Signal(double &sl, string &why)
    int    score = tr + (hist > 0 ? 1 : -1) + ((r == EMPTY_VALUE || r > 70 || r < 30) ? 0 : (r >= 50 ? 1 : -1)) + ev;
    int    t15   = TrendOf(m15, n15), t60 = TrendOf(h1, n60);
    double close = m1[n1 - 1].close;
+   int rsiS = (r == EMPTY_VALUE || r > 70 || r < 30) ? 0 : (r >= 50 ? 1 : -1);
+   reason = "skor " + (string)score + ": tren M1 " + Arrow(tr) + ", MACD " + Arrow(hist > 0 ? 1 : -1) +
+            ", RSI " + (r == EMPTY_VALUE ? "-" : DoubleToString(r, 0)) + " " + Arrow(rsiS) +
+            ", BOS/CHoCH " + (ev == 0 ? "tidak ada" : Arrow(ev)) + " | M15 " + Arrow(t15) + ", H1 " + Arrow(t60);
 
    MqlDateTime g; TimeToStruct(TimeGMT(), g);
    if(InpSessionOnly && (g.hour < 7 || g.hour >= 21)) { why = "Di luar sesi London/NY (skor " + (string)score + ")"; return 0; }
@@ -341,8 +347,8 @@ void OnTick()
 
    if(GVGet("HALT") > 0) { status = "Berhenti: batas rugi harian tercapai (lanjut besok)"; Panel(); return; }
 
-   double sl = 0; string why = "";
-   int want = Signal(sl, why);
+   double sl = 0; string why = "", reason = "";
+   int want = Signal(sl, why, reason);
    int dir = 0, own = CountOwn(dir);
    status = (own > 0 && want == 0) ? "Memantau posisi | " + why : why;
    if(want == 0) { Panel(); return; }
@@ -357,6 +363,14 @@ void OnTick()
    double R = MathAbs(price - sl), tp3 = price + want * 3 * R;
    double lot = CalcLot(want, price, sl);
    if(lot <= 0) { Log("Lot tidak bisa dihitung, order dibatalkan."); Panel(); return; }
+   double riskMoney = 0;
+   if(OrderCalcProfit(want > 0 ? ORDER_TYPE_BUY : ORDER_TYPE_SELL, _Symbol, lot, price, sl, riskMoney)) riskMoney = MathAbs(riskMoney);
+   if(InpMaxLossMoney > 0 && riskMoney > InpMaxLossMoney)
+   {
+      Log("Sinyal " + (want > 0 ? "BUY" : "SELL") + " dilewati: kalau kena SL rugi " + DoubleToString(riskMoney, 2) +
+          ", lebih dari batas " + DoubleToString(InpMaxLossMoney, 2) + ".");
+      status = "Sinyal dilewati: SL terlalu lebar"; Panel(); return;
+   }
 
    bool ok = (want > 0)
       ? trade.Buy(lot, _Symbol, 0, NormalizeDouble(sl, _Digits), NormalizeDouble(tp3, _Digits), "VNXY M1")
@@ -366,7 +380,8 @@ void OnTick()
    {
       GVSet("DN", GVGet("DN") + 1);
       Log((want > 0 ? "BUY " : "SELL ") + DoubleToString(lot, VolDigits()) + " lot di ~" + Px(price) + " | SL " + Px(sl) +
-          " | TP1 " + Px(price + want * R) + " | TP2 " + Px(price + want * 2 * R) + " | TP3 " + Px(tp3), true);
+          " | TP1 " + Px(price + want * R) + " | TP2 " + Px(price + want * 2 * R) + " | TP3 " + Px(tp3) + " | risiko " + DoubleToString(riskMoney, 2), true);
+      Log("Alasan: " + reason, true);
       status = "Posisi dibuka";
    }
    else Log("Order gagal: " + trade.ResultRetcodeDescription());
