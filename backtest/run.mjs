@@ -129,7 +129,7 @@ function backtest(v, ind, htf, early, opt) {
       const atr = ind.atr[i] || (b.h - b.l), lo = Math.min(...v.slice(i - 9, i + 1).map(x => x.l)), hi = Math.max(...v.slice(i - 9, i + 1).map(x => x.h));
       const sm = opt.slm || 1; let sl = want > 0 ? Math.min(b.c - sm * atr, lo - 0.2 * atr) : Math.max(b.c + sm * atr, hi + 0.2 * atr);
       sl = want > 0 ? Math.max(sl, b.c - 2.5 * sm * atr) : Math.min(sl, b.c + 2.5 * sm * atr);
-      pos = { dir: want, t: b.t, entry: b.c, sl, R: Math.abs(b.c - sl), stage: 0, open: 1, realR: 0, tp1: false, peak: 0 };
+      const R0 = Math.abs(b.c - sl); pos = { dir: want, t: b.t, entry: b.c, sl, R: R0, stage: 0, open: 1, realR: -(opt.spr || 0) / R0, tp1: false, peak: 0 }; // spread dibayar di awal
     }
   }
   return { trades: res, from: v[60].t, to: v[v.length - 1].t };
@@ -162,17 +162,18 @@ for (const tf of Object.keys(IV)) {
   console.log(tf, 'lama', out.hasil[tf].winrate, out.hasil[tf].profit_factor, '| cut', out.hasil_cut[tf].winrate, out.hasil_cut[tf].profit_factor);
 }
 out.filter = {};
-const VAR = [['cut + H1 + sesi', { h1: 1, ses: 1 }],
-  ['H1 + sesi, tanpa cut awal', { h1: 1, ses: 1, noCut: 1 }],
-  ['H1 + sesi, cut hanya dari puncak', { h1: 1, ses: 1, giveOnly: 1 }],
-  ['H1 + sesi, cut 50% dari puncak ≥1R', { h1: 1, ses: 1, giveOnly: 1, gb: 0.5, arm: 1 }],
-  ['H1 + sesi, SL 1,5 ATR', { h1: 1, ses: 1, slm: 1.5 }],
-  ['H1 + sesi, SL 1,5 ATR, cut 50% dari puncak ≥1R', { h1: 1, ses: 1, slm: 1.5, giveOnly: 1, gb: 0.5, arm: 1 }],
-  ['H1 + sesi + skor 3, SL 1,5 ATR, cut 50% ≥1R', { h1: 1, ses: 1, score3: 1, slm: 1.5, giveOnly: 1, gb: 0.5, arm: 1 }]];
-for (const tf of ['M1', 'M5']) {
-  out.filter[tf] = {};
-  const h = HTF[tf] ? { v: data[HTF[tf]], ind: inds[HTF[tf]], ms: TFMS[HTF[tf]] } : null, h1 = { v: data.H1, ind: inds.H1, ms: TFMS.H1 };
-  for (const [name, o] of VAR) { const r = backtest(data[tf], inds[tf], h, true, { ...o, h1: o.h1 ? h1 : null }); out.filter[tf][name] = ringkas(r.trades, r.from, r.to);
-    console.log('FILTER', tf, name, out.filter[tf][name].sinyal, out.filter[tf][name].winrate, out.filter[tf][name].profit_factor, out.filter[tf][name].rata_R); }
+const BEST = { h1: 1, ses: 1, slm: 1.5, giveOnly: 1, gb: 0.5, arm: 1 }, SPR = 0.41; // spread FXCM 41 pips
+const VAR = [
+  ['M1', 'terbaik, tanpa spread', BEST], ['M1', 'terbaik + spread 41 pips', { ...BEST, spr: SPR }],
+  ['M1', 'cut + H1 + sesi + spread', { h1: 1, ses: 1, spr: SPR }],
+  ['M5', 'terbaik + spread 41 pips', { ...BEST, spr: SPR }], ['M15', 'terbaik + spread 41 pips', { ...BEST, spr: SPR }],
+  ['M15', 'cut + spread', { spr: SPR }], ['H1', 'cut + spread', { spr: SPR }], ['H1', 'tanpa cut + spread', { noCut: 1, spr: SPR }],
+  ['H4', 'cut + spread', { spr: SPR }], ['H4', 'tanpa cut + spread', { noCut: 1, spr: SPR }]];
+const h1d = { v: data.H1, ind: inds.H1, ms: TFMS.H1 };
+for (const [tf, name, o] of VAR) {
+  out.filter[tf] = out.filter[tf] || {};
+  const h = HTF[tf] ? { v: data[HTF[tf]], ind: inds[HTF[tf]], ms: TFMS[HTF[tf]] } : null;
+  const r = backtest(data[tf], inds[tf], h, true, { ...o, h1: o.h1 ? h1d : null }); out.filter[tf][name] = ringkas(r.trades, r.from, r.to);
+  console.log('FILTER', tf, name, out.filter[tf][name].sinyal, out.filter[tf][name].winrate, out.filter[tf][name].profit_factor);
 }
 writeFileSync('backtest/hasil.json', JSON.stringify(out, null, 2) + '\n');
