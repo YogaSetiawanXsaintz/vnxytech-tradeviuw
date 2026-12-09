@@ -1,0 +1,350 @@
+//+------------------------------------------------------------------+
+//| vnxytech_Trail.mq5                                               |
+//| EA XAU/USD M1 mode TRAILING: masuk mengikuti tren (M1+M15+H1),   |
+//| tanpa TP. SL darurat dipasang di broker, lalu digeser ke impas   |
+//| (break-even) dan terus mengikuti harga (trailing).              |
+//| Posisi tambahan hanya dibuka kalau semua posisi yang ada sudah   |
+//| bebas risiko. Batas rugi harian dalam uang. Khusus akun DEMO.    |
+//+------------------------------------------------------------------+
+#property copyright "vnxytech"
+#property version   "1.00"
+#property description "vnxytech XAU M1 Trailing - One step to the next step. Khusus akun demo."
+#include <Trade/Trade.mqh>
+
+input double InpLot           = 0.01;     // Lot per posisi
+input int    InpMaxPos        = 3;        // Maks. posisi terbuka bersamaan
+input double InpDailyLossMoney= 10.0;     // Batas rugi harian (uang akun, mis. 10 = $10)
+input double InpSlAtr         = 2.0;      // SL darurat = berapa kali ATR M1
+input double InpBeTrigger     = 1.0;      // Geser SL ke impas setelah profit posisi mencapai ($)
+input double InpBeLock        = 0.20;     // Profit yang dikunci saat impas ($)
+input double InpTrailAtr      = 1.0;      // Jarak trailing = berapa kali ATR M1
+input double InpCutProfit     = 0;        // Tutup posisi saat profit mencapai ($), 0 = tanpa batas
+input int    InpGapBars       = 3;        // Jeda minimal antar entry (candle M1)
+input bool   InpSessionOnly   = true;     // Hanya sesi London + New York (14:00-04:00 WIB)
+input bool   InpPush          = true;     // Kirim notifikasi ke aplikasi MT5 di HP
+input bool   InpAllowLive     = false;    // Izinkan akun LIVE (biarkan false)
+input long   InpMagic         = 20261211; // Magic number
+
+CTrade   trade;
+datetime lastBar = 0, lastEntryBar = 0;
+double   atrNow  = 0;
+string   status  = "Mulai...";
+string   logs[8];
+
+string GVN(string k)                 { return "VNXT_" + (string)InpMagic + "_" + k; }
+double GVGet(string k, double d = 0) { return GlobalVariableCheck(GVN(k)) ? GlobalVariableGet(GVN(k)) : d; }
+void   GVSet(string k, double v)     { GlobalVariableSet(GVN(k), v); }
+void Log(string s, bool push = false)
+{
+   Print("vnxytech trail: ", s);
+   for(int i = 7; i > 0; i--) logs[i] = logs[i - 1];
+   logs[0] = TimeToString(TimeLocal(), TIME_MINUTES) + "  " + s;
+   if(push && InpPush) SendNotification("vnxytech: " + s);
+}
+string Px(double v) { return DoubleToString(v, _Digits); }
+string Arrow(int x) { return x > 0 ? "naik" : x < 0 ? "turun" : "netral"; }
+
+double SmaLast(const MqlRates &v[], int n, int k)
+{
+   if(n < k) return EMPTY_VALUE;
+   double s = 0;
+   for(int i = n - k; i < n; i++) s += v[i].close;
+   return s / k;
+}
+int TrendOf(const MqlRates &v[], int n)
+{
+   double m1 = SmaLast(v, n, 20), m2 = SmaLast(v, n, 50);
+   if(m1 == EMPTY_VALUE || m2 == EMPTY_VALUE) return 0;
+   double x = v[n - 1].close;
+   if(x > m1 && m1 > m2) return 1;
+   if(x < m1 && m1 < m2) return -1;
+   return 0;
+}
+double RsiLast(const MqlRates &v[], int n, int k)
+{
+   if(n <= k) return EMPTY_VALUE;
+   double g = 0, l = 0;
+   for(int i = 1; i < n; i++)
+   {
+      double d = v[i].close - v[i - 1].close, u = MathMax(d, 0.0), dn = MathMax(-d, 0.0);
+      if(i <= k) { g += u / k; l += dn / k; }
+      else       { g = (g * (k - 1) + u) / k; l = (l * (k - 1) + dn) / k; }
+   }
+   return 100.0 - 100.0 / (1.0 + g / (l > 0 ? l : 1e-9));
+}
+double AtrLast(const MqlRates &v[], int n, int k)
+{
+   int s = MathMax(0, n - 60);
+   double a = -1;
+   for(int i = s + 1; i < n; i++)
+   {
+      double tr = MathMax(v[i].high - v[i].low, MathMax(MathAbs(v[i].high - v[i - 1].close), MathAbs(v[i].low - v[i - 1].close)));
+      a = (a < 0) ? tr : (a * (k - 1) + tr) / k;
+   }
+   return a;
+}
+double MacdHist(const MqlRates &v[], int n)
+{
+   double k12 = 2.0 / 13.0, k26 = 2.0 / 27.0, k9 = 2.0 / 10.0;
+   double e12 = v[0].close, e26 = v[0].close, sg = 0, m = 0;
+   for(int i = 0; i < n; i++)
+   {
+      if(i > 0) { e12 = v[i].close * k12 + e12 * (1 - k12); e26 = v[i].close * k26 + e26 * (1 - k26); }
+      m = e12 - e26;
+      sg = (i == 0) ? m : m * k9 + sg * (1 - k9);
+   }
+   return m - sg;
+}
+// arah BOS/CHoCH terakhir (dalam 20 candle terakhir), 0 kalau tidak ada
+int SmcDir(const MqlRates &v[], int n)
+{
+   int K = 3, lastD = 0, lastB = -1;
+   double sH = 0, sL = 0;
+   bool hasH = false, hasL = false, uH = false, uL = false;
+   for(int i = 0; i < n; i++)
+   {
+      int s0 = i - K;
+      if(s0 >= K)
+      {
+         bool isH = true, isL = true;
+         for(int j = s0 - K; j <= s0 + K; j++)
+         {
+            if(v[j].high > v[s0].high) isH = false;
+            if(v[j].low  < v[s0].low)  isL = false;
+         }
+         if(isH) { sH = v[s0].high; hasH = true; uH = false; }
+         if(isL) { sL = v[s0].low;  hasL = true; uL = false; }
+      }
+      if(hasH && !uH && v[i].close > sH) { lastD = 1;  lastB = i; uH = true; }
+      if(hasL && !uL && v[i].close < sL) { lastD = -1; lastB = i; uL = true; }
+   }
+   return (lastB >= n - 1 - 20) ? lastD : 0;
+}
+
+
+//+------------------------------------------------------------------+
+//| Sinyal tren: 1 BUY, -1 SELL, 0 tidak ada                         |
+//+------------------------------------------------------------------+
+int Signal(double &atr, string &why, string &reason)
+{
+   MqlRates m1[], m15[], h1[];
+   int n1  = CopyRates(_Symbol, PERIOD_M1, 1, 300, m1);
+   int n15 = CopyRates(_Symbol, PERIOD_M15, 1, 120, m15);
+   int n60 = CopyRates(_Symbol, PERIOD_H1, 1, 120, h1);
+   if(n1 < 80 || n15 < 55 || n60 < 55) { why = "Data candle belum cukup"; return 0; }
+   int    tr   = TrendOf(m1, n1);
+   double r    = RsiLast(m1, n1, 14);
+   double hist = MacdHist(m1, n1);
+   int    ev   = SmcDir(m1, n1);
+   int    rsiS = (r == EMPTY_VALUE || r > 70 || r < 30) ? 0 : (r >= 50 ? 1 : -1);
+   int    score = tr + (hist > 0 ? 1 : -1) + rsiS + ev;
+   int    t15 = TrendOf(m15, n15), t60 = TrendOf(h1, n60);
+   atr = AtrLast(m1, n1, 14);
+   reason = "skor " + (string)score + ": tren M1 " + Arrow(tr) + ", MACD " + Arrow(hist > 0 ? 1 : -1) +
+            ", RSI " + (r == EMPTY_VALUE ? "-" : DoubleToString(r, 0)) + ", BOS/CHoCH " + (ev == 0 ? "-" : Arrow(ev)) +
+            " | M15 " + Arrow(t15) + ", H1 " + Arrow(t60);
+   MqlDateTime g; TimeToStruct(TimeGMT(), g);
+   if(InpSessionOnly && (g.hour < 7 || g.hour >= 21)) { why = "Di luar sesi London/NY (skor " + (string)score + ")"; return 0; }
+   int want = 0;
+   if(score >= 2 && tr >= 0 && t15 != -1) want = 1;
+   else if(score <= -2 && tr <= 0 && t15 != 1) want = -1;
+   if(want == 0) { why = "Menunggu sinyal (skor " + (string)score + ")"; return 0; }
+   if(t60 != want) { why = "Sinyal tidak searah tren H1 (dilewati)"; return 0; }
+   why = "Searah tren (skor " + (string)score + ")";
+   return want;
+}
+
+bool IsMine() { return PositionGetString(POSITION_SYMBOL) == _Symbol && PositionGetInteger(POSITION_MAGIC) == InpMagic; }
+double MoneyPerPrice(int d, double vol, double price)
+{
+   double m = 0;
+   if(!OrderCalcProfit(d > 0 ? ORDER_TYPE_BUY : ORDER_TYPE_SELL, _Symbol, vol, price, price + d * 1.0, m)) return 0;
+   return MathAbs(m);
+}
+// hitung posisi EA: jumlah, arah, dan apakah semuanya sudah bebas risiko (SL di impas atau lebih baik)
+int Scan(int &dir, bool &allSafe)
+{
+   int c = 0; dir = 0; allSafe = true;
+   for(int i = PositionsTotal() - 1; i >= 0; i--)
+   {
+      ulong tk = PositionGetTicket(i);
+      if(tk == 0 || !IsMine()) continue;
+      c++;
+      int d = (PositionGetInteger(POSITION_TYPE) == POSITION_TYPE_BUY) ? 1 : -1;
+      dir = d;
+      double sl = PositionGetDouble(POSITION_SL), en = PositionGetDouble(POSITION_PRICE_OPEN);
+      if(sl <= 0 || (sl - en) * d < 0) allSafe = false;
+   }
+   return c;
+}
+int CloseAll()
+{
+   int n = 0;
+   for(int i = PositionsTotal() - 1; i >= 0; i--)
+   {
+      ulong tk = PositionGetTicket(i);
+      if(tk == 0 || !IsMine()) continue;
+      if(trade.PositionClose(tk)) n++;
+   }
+   return n;
+}
+
+// impas + trailing + cut profit, dijalankan tiap tick
+void Manage()
+{
+   if(atrNow <= 0) return;
+   double stopMin = (SymbolInfoInteger(_Symbol, SYMBOL_TRADE_STOPS_LEVEL) + 5) * _Point;
+   double step = MathMax(0.05 * atrNow, 2 * _Point);
+   for(int i = PositionsTotal() - 1; i >= 0; i--)
+   {
+      ulong tk = PositionGetTicket(i);
+      if(tk == 0 || !IsMine()) continue;
+      int    d   = (PositionGetInteger(POSITION_TYPE) == POSITION_TYPE_BUY) ? 1 : -1;
+      double en  = PositionGetDouble(POSITION_PRICE_OPEN), cur = PositionGetDouble(POSITION_PRICE_CURRENT);
+      double sl  = PositionGetDouble(POSITION_SL), tp = PositionGetDouble(POSITION_TP), vol = PositionGetDouble(POSITION_VOLUME);
+      double pf  = PositionGetDouble(POSITION_PROFIT);
+      if(InpCutProfit > 0 && pf >= InpCutProfit)
+      {
+         if(trade.PositionClose(tk)) Log("Cut profit +" + DoubleToString(pf, 2) + " di " + Px(cur), true);
+         continue;
+      }
+      double mpp = MoneyPerPrice(d, vol, en);
+      if(mpp <= 0) continue;
+      double newSl = sl;
+      if(pf >= InpBeTrigger) // sudah cukup untung: minimal impas
+      {
+         double be = en + d * (InpBeLock / mpp);
+         if(sl <= 0 || (be - sl) * d > 0) newSl = be;
+         double tr = cur - d * InpTrailAtr * atrNow; // trailing mengikuti harga
+         if((tr - newSl) * d > 0) newSl = tr;
+      }
+      if(newSl != sl && (sl <= 0 || (newSl - sl) * d >= step) && (cur - newSl) * d >= stopMin)
+      {
+         bool firstBe = (sl <= 0 || (sl - en) * d < 0);
+         if(trade.PositionModify(tk, NormalizeDouble(newSl, _Digits), tp))
+         {
+            if(firstBe) Log("Posisi aman: SL ke " + Px(newSl) + " (impas, profit " + DoubleToString(pf, 2) + ")", true);
+         }
+      }
+   }
+}
+
+double DayStart()
+{
+   long g = (long)TimeGMT(), day = g - g % 86400;
+   if((long)GVGet("DAY") != day)
+   {
+      GVSet("DAY", (double)day); GVSet("DSTART", AccountInfoDouble(ACCOUNT_BALANCE)); GVSet("DN", 0);
+      if(GVGet("HALT") > 0) Log("Hari baru: batas harian direset.");
+      GVSet("HALT", 0);
+   }
+   return GVGet("DSTART");
+}
+void DailyCheck()
+{
+   double start = DayStart(), eq = AccountInfoDouble(ACCOUNT_EQUITY);
+   if(GVGet("HALT") == 0 && start > 0 && InpDailyLossMoney > 0 && eq - start <= -InpDailyLossMoney)
+   {
+      int n = CloseAll();
+      GVSet("HALT", 1);
+      Log("Batas rugi harian " + DoubleToString(InpDailyLossMoney, 2) + " tercapai. " + (string)n + " posisi EA ditutup, EA berhenti sampai 07:00 WIB besok.", true);
+   }
+}
+
+void Panel()
+{
+   double start = GVGet("DSTART"), eq = AccountInfoDouble(ACCOUNT_EQUITY);
+   int dir = 0; bool safe = true; int n = Scan(dir, safe);
+   string s = "vnxytech EA M1 TRAILING  |  One step to the next step\n";
+   s += "Akun: " + (AccountInfoInteger(ACCOUNT_TRADE_MODE) == ACCOUNT_TRADE_MODE_DEMO ? "DEMO" : "LIVE") + "   Balance " + DoubleToString(AccountInfoDouble(ACCOUNT_BALANCE), 2) + "   Equity " + DoubleToString(eq, 2) + "\n";
+   s += "Hari ini: " + (start > 0 ? DoubleToString(eq - start, 2) : "-") + " / batas -" + DoubleToString(InpDailyLossMoney, 2) + "   Entry hari ini " + (string)(int)GVGet("DN") +
+        "   Posisi " + (string)n + "/" + (string)InpMaxPos + (n > 0 ? (dir > 0 ? " BUY" : " SELL") + (safe ? " (aman)" : "") : "") + "\n";
+   s += "Status: " + status + "\n\nLog:\n";
+   for(int i = 0; i < 8; i++) if(logs[i] != "") s += logs[i] + "\n";
+   Comment(s);
+}
+
+int OnInit()
+{
+   if(AccountInfoInteger(ACCOUNT_TRADE_MODE) != ACCOUNT_TRADE_MODE_DEMO && !InpAllowLive)
+   {
+      Alert("vnxytech EA: akun ini BUKAN demo. EA dikunci untuk akun demo, jadi tidak dijalankan.");
+      return INIT_FAILED;
+   }
+   trade.SetExpertMagicNumber(InpMagic);
+   trade.SetDeviationInPoints(50);
+   trade.SetTypeFillingBySymbol(_Symbol);
+   lastBar = iTime(_Symbol, PERIOD_M1, 0);
+   MqlRates m1[]; int n1 = CopyRates(_Symbol, PERIOD_M1, 1, 120, m1);
+   if(n1 > 20) atrNow = AtrLast(m1, n1, 14);
+   EventSetTimer(5);
+   Log("EA trailing aktif di " + _Symbol + ". Lot " + DoubleToString(InpLot, 2) + ", maks. " + (string)InpMaxPos + " posisi.");
+   DayStart(); Panel();
+   return INIT_SUCCEEDED;
+}
+void OnDeinit(const int reason) { EventKillTimer(); Comment(""); }
+void OnTimer() { Panel(); }
+
+void OnTradeTransaction(const MqlTradeTransaction &t, const MqlTradeRequest &rq, const MqlTradeResult &rs)
+{
+   if(t.type != TRADE_TRANSACTION_DEAL_ADD || !HistoryDealSelect(t.deal)) return;
+   if(HistoryDealGetInteger(t.deal, DEAL_MAGIC) != InpMagic) return;
+   long en = HistoryDealGetInteger(t.deal, DEAL_ENTRY);
+   if(en != DEAL_ENTRY_OUT && en != DEAL_ENTRY_OUT_BY) return;
+   double p = HistoryDealGetDouble(t.deal, DEAL_PROFIT) + HistoryDealGetDouble(t.deal, DEAL_SWAP) + HistoryDealGetDouble(t.deal, DEAL_COMMISSION);
+   Log("Posisi ditutup di " + Px(HistoryDealGetDouble(t.deal, DEAL_PRICE)) + ": " + (p >= 0 ? "+" : "") + DoubleToString(p, 2), true);
+}
+
+void OnTick()
+{
+   if(!TerminalInfoInteger(TERMINAL_TRADE_ALLOWED) || !MQLInfoInteger(MQL_TRADE_ALLOWED))
+   { status = "Tombol Algo Trading belum hijau / izin trading EA belum dicentang"; Panel(); return; }
+
+   DailyCheck();
+   Manage();
+
+   datetime b = iTime(_Symbol, PERIOD_M1, 0);
+   if(b == 0 || b == lastBar) return;
+   lastBar = b;
+   if(GVGet("HALT") > 0) { status = "Berhenti: batas rugi harian tercapai (lanjut 07:00 WIB)"; Panel(); return; }
+
+   double atr = 0; string why = "", reason = "";
+   int want = Signal(atr, why, reason);
+   if(atr > 0) atrNow = atr;
+   int dir = 0; bool safe = true;
+   int n = Scan(dir, safe);
+   status = why;
+   if(want == 0) { Panel(); return; }
+
+   if(n > 0 && dir != want) // tren berbalik penuh: tutup semua posisi lama
+   {
+      int c = CloseAll();
+      Log("Tren berbalik (" + (want > 0 ? "BUY" : "SELL") + "): " + (string)c + " posisi lama ditutup.", true);
+      n = Scan(dir, safe);
+   }
+   if(n >= InpMaxPos) { status = "Posisi sudah maksimal (" + (string)n + ")"; Panel(); return; }
+   if(n > 0 && !safe) { status = "Menunggu posisi sebelumnya aman (SL di impas) sebelum tambah posisi"; Panel(); return; }
+   if(lastEntryBar > 0 && (b - lastEntryBar) < InpGapBars * 60) { status = "Jeda antar entry"; Panel(); return; }
+
+   MqlTick tk;
+   if(!SymbolInfoTick(_Symbol, tk)) return;
+   double price = (want > 0) ? tk.ask : tk.bid;
+   double sl = price - want * InpSlAtr * atrNow;
+   double lot = MathMin(MathMax(InpLot, SymbolInfoDouble(_Symbol, SYMBOL_VOLUME_MIN)), SymbolInfoDouble(_Symbol, SYMBOL_VOLUME_MAX));
+   bool ok = (want > 0)
+      ? trade.Buy(lot, _Symbol, 0, NormalizeDouble(sl, _Digits), 0, "VNXY TRAIL")
+      : trade.Sell(lot, _Symbol, 0, NormalizeDouble(sl, _Digits), 0, "VNXY TRAIL");
+   uint rc = trade.ResultRetcode();
+   if(ok && (rc == TRADE_RETCODE_DONE || rc == TRADE_RETCODE_PLACED))
+   {
+      lastEntryBar = b;
+      GVSet("DN", GVGet("DN") + 1);
+      double risk = MoneyPerPrice(want, lot, price) * MathAbs(price - sl);
+      Log((want > 0 ? "BUY " : "SELL ") + DoubleToString(lot, 2) + " di ~" + Px(price) + " | SL darurat " + Px(sl) + " (risiko " + DoubleToString(risk, 2) + "), tanpa TP", true);
+      Log("Alasan: " + reason, true);
+      status = "Posisi dibuka";
+   }
+   else Log("Order gagal: " + trade.ResultRetcodeDescription());
+   Panel();
+}
+//+------------------------------------------------------------------+
