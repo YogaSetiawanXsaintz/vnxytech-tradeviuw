@@ -106,14 +106,14 @@ function backtest(v, ind, htf, early, opt) {
         if (prog >= 2 * pos.R && pos.stage < 2) { pos.stage = 2; pos.realR += 0.3 * 2; pos.open -= 0.3; pos.sl = pos.entry + d * pos.R; }
         if (prog >= 3 * pos.R) { close(pos, pos.entry + d * 3 * pos.R, 'TP3'); pos = null; }
       }
-      if (pos && early) { // cut sebelum TP kalau harga berbalik (sama dengan aplikasi)
+      if (pos && early && !opt.noCut) { // cut sebelum TP kalau harga berbalik (sama dengan aplikasi)
         const d2 = pos.dir; pos.peak = Math.max(pos.peak || 0, ((d2 > 0 ? b.h : b.l) - pos.entry) * d2);
         const prog = (b.c - pos.entry) * d2, R = pos.R;
-        const give = pos.peak >= 0.5 * R && prog <= 0.65 * pos.peak;
+        const give = pos.peak >= (opt.arm || 0.5) * R && prog <= (opt.gb || 0.65) * pos.peak;
         const two = d2 > 0 ? (b.c < b.o && v[i - 1].c < v[i - 1].o) : (b.c > b.o && v[i - 1].c > v[i - 1].o);
         const mac = ind.hist[i] * d2 < 0, ev = ind.lastEvAt[i], cho = !!(ev && ev.d === -d2 && ev.b >= i - 2);
         const n = (give ? 1 : 0) + (two ? 1 : 0) + (mac ? 1 : 0) + (cho ? 1 : 0);
-        if (prog > 0 && (give || n >= 3)) { close(pos, b.c, 'Cut profit'); pos = null; }
+        if (prog > 0 && (give || (!opt.giveOnly && n >= 3))) { close(pos, b.c, 'Cut profit'); pos = null; }
         else if (prog < 0 && n >= 3) { close(pos, b.c, 'Cut loss awal'); pos = null; }
       }
     }
@@ -127,8 +127,8 @@ function backtest(v, ind, htf, early, opt) {
     if (want && (!pos || pos.dir !== want)) {
       if (pos) { close(pos, b.c, 'Sinyal berlawanan'); pos = null; }
       const atr = ind.atr[i] || (b.h - b.l), lo = Math.min(...v.slice(i - 9, i + 1).map(x => x.l)), hi = Math.max(...v.slice(i - 9, i + 1).map(x => x.h));
-      let sl = want > 0 ? Math.min(b.c - atr, lo - 0.2 * atr) : Math.max(b.c + atr, hi + 0.2 * atr);
-      sl = want > 0 ? Math.max(sl, b.c - 2.5 * atr) : Math.min(sl, b.c + 2.5 * atr);
+      const sm = opt.slm || 1; let sl = want > 0 ? Math.min(b.c - sm * atr, lo - 0.2 * atr) : Math.max(b.c + sm * atr, hi + 0.2 * atr);
+      sl = want > 0 ? Math.max(sl, b.c - 2.5 * sm * atr) : Math.min(sl, b.c + 2.5 * sm * atr);
       pos = { dir: want, t: b.t, entry: b.c, sl, R: Math.abs(b.c - sl), stage: 0, open: 1, realR: 0, tp1: false, peak: 0 };
     }
   }
@@ -162,7 +162,13 @@ for (const tf of Object.keys(IV)) {
   console.log(tf, 'lama', out.hasil[tf].winrate, out.hasil[tf].profit_factor, '| cut', out.hasil_cut[tf].winrate, out.hasil_cut[tf].profit_factor);
 }
 out.filter = {};
-const VAR = [['cut', {}], ['cut + H1', { h1: 1 }], ['cut + sesi', { ses: 1 }], ['cut + H1 + sesi', { h1: 1, ses: 1 }], ['cut + H1 + sesi + ATR', { h1: 1, ses: 1, atr: 1 }], ['cut + H1 + sesi + ATR + skor 3', { h1: 1, ses: 1, atr: 1, score3: 1 }]];
+const VAR = [['cut + H1 + sesi', { h1: 1, ses: 1 }],
+  ['H1 + sesi, tanpa cut awal', { h1: 1, ses: 1, noCut: 1 }],
+  ['H1 + sesi, cut hanya dari puncak', { h1: 1, ses: 1, giveOnly: 1 }],
+  ['H1 + sesi, cut 50% dari puncak ≥1R', { h1: 1, ses: 1, giveOnly: 1, gb: 0.5, arm: 1 }],
+  ['H1 + sesi, SL 1,5 ATR', { h1: 1, ses: 1, slm: 1.5 }],
+  ['H1 + sesi, SL 1,5 ATR, cut 50% dari puncak ≥1R', { h1: 1, ses: 1, slm: 1.5, giveOnly: 1, gb: 0.5, arm: 1 }],
+  ['H1 + sesi + skor 3, SL 1,5 ATR, cut 50% ≥1R', { h1: 1, ses: 1, score3: 1, slm: 1.5, giveOnly: 1, gb: 0.5, arm: 1 }]];
 for (const tf of ['M1', 'M5']) {
   out.filter[tf] = {};
   const h = HTF[tf] ? { v: data[HTF[tf]], ind: inds[HTF[tf]], ms: TFMS[HTF[tf]] } : null, h1 = { v: data.H1, ind: inds.H1, ms: TFMS.H1 };
