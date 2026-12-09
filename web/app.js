@@ -13,9 +13,9 @@ const THEMES = {
   dark:   { label: 'Dark',   bg: '#0A0A0C', panel: '#151518', sunk: '#0A0A0C', line: '#2A2A31', text: '#EDEDF0', muted: '#9C9CA6', accent: '#E8E8EC', onAcc: '#0A0A0C' }
 };
 const TF = 'M1', HTF = 'M15';
-const TFMS = { M1: 6e4, M15: 9e5 };
-const BN_IV = { M1: '1m', M15: '15m' };
-const TD_IV = { M1: '1min', M15: '15min' };
+const TFMS = { M1: 6e4, M15: 9e5, H1: 36e5 };
+const BN_IV = { M1: '1m', M15: '15m', H1: '1h' };
+const TD_IV = { M1: '1min', M15: '15min', H1: '1h' };
 const DEF_PER = { ma1: '20', ma2: '50', rsi: '14' };
 const ACC = window.VNXY_ACC || null; // hasil backtest yang ikut dikemas saat build
 const SOURCES = {
@@ -92,6 +92,10 @@ setInterval(tick, 1000);
 /* ---------- jaringan ---------- */
 let reqId = 0; const pendingReq = {};
 window.vnxyHttp = (id, ok, body) => { const p = pendingReq[id]; if (!p) return; delete pendingReq[id]; ok ? p.res(body) : p.rej(new Error(body || 'Gagal terhubung')); };
+function httpReq(method, url, headers, body) {
+  if (AND && AND.httpRequest) return new Promise((res, rej) => { const id = 'r' + (++reqId); pendingReq[id] = { res, rej }; AND.httpRequest(method, url, JSON.stringify(headers || {}), body || '', id); setTimeout(() => { if (pendingReq[id]) { delete pendingReq[id]; rej(new Error('Waktu habis')); } }, 35000); });
+  return fetch(url, { method, headers: { ...(headers || {}), ...(body ? { 'Content-Type': 'application/json' } : {}) }, body: body || undefined }).then(r => r.text());
+}
 function httpGet(url) {
   if (AND && AND.httpGet) return new Promise((res, rej) => { const id = 'r' + (++reqId); pendingReq[id] = { res, rej }; AND.httpGet(url, id); setTimeout(() => { if (pendingReq[id]) { delete pendingReq[id]; rej(new Error('Waktu habis')); } }, 25000); });
   return fetch(url).then(r => r.text());
@@ -124,7 +128,7 @@ function merge(base, rows) {
 async function loadTf(tf, full) {
   const d = DATA[tf] || (DATA[tf] = { c: [], ver: 0, at: 0 });
   const twelve = effSrc() === 'twelve';
-  if (!full && tf === HTF && d.c.length && Date.now() - d.at < (twelve ? 5 * 6e4 : 6e4)) return;
+  if (!full && tf !== TF && d.c.length && Date.now() - d.at < (tf === 'H1' ? 15 * 6e4 : twelve ? 5 * 6e4 : 6e4)) return;
   try {
     const big = full || d.c.length < 100 || d.src !== effSrc();
     const rows = twelve ? await fetchTwelve(tf, big ? (tf === TF ? 1000 : 300) : 3) : await fetchBinance(tf, big ? (tf === TF ? 1000 : 300) : 3);
@@ -136,7 +140,7 @@ async function loadTf(tf, full) {
 let pollT = null, busyLoad = false;
 async function refresh(full) {
   if (busyLoad) return; busyLoad = true;
-  try { await loadTf(TF, full); await loadTf(HTF, full); } finally { busyLoad = false; }
+  try { await loadTf(TF, full); await loadTf(HTF, full); await loadTf('H1', full); } finally { busyLoad = false; }
   evaluate(); if (!typing()) render(); else renderPending = true;
 }
 function schedule() { clearTimeout(pollT); pollT = setTimeout(async () => { if (!document.hidden) await refresh(false); schedule(); }, effSrc() === 'twelve' ? 45000 : 5000); }
@@ -196,8 +200,8 @@ function pushAlert(level, title, text, notify) {
 }
 function makeSignal(A, dir) {
   const p = A.live.c, atr = A.atr;
-  let sl = dir > 0 ? Math.min(p - atr, A.swingLo - 0.2 * atr) : Math.max(p + atr, A.swingHi + 0.2 * atr);
-  sl = dir > 0 ? Math.max(sl, p - 2.5 * atr) : Math.min(sl, p + 2.5 * atr);
+  let sl = dir > 0 ? Math.min(p - 1.5 * atr, A.swingLo - 0.2 * atr) : Math.max(p + 1.5 * atr, A.swingHi + 0.2 * atr);
+  sl = dir > 0 ? Math.max(sl, p - 3.75 * atr) : Math.min(sl, p + 3.75 * atr);
   const R = Math.abs(p - sl);
   return { dir, tf: TF, t: Date.now(), entry: p, sl, sl0: sl, R, tp1: p + dir * R, tp2: p + dir * 2 * R, tp3: p + dir * 3 * R, score: A.score, parts: A.parts,
     status: 'aktif', stage: 0, peak: 0, flags: {}, rev: null, advice: 'Tahan posisi. Pasang SL dan TP sesuai saran.' };
@@ -212,18 +216,18 @@ function reversal(A, s, price) {
   const d = s.dir, R = s.R, prog = (price - s.entry) * d, v = A.v, n = v.length;
   if (A.live.t > s.t) s.peak = Math.max(s.peak, ((d > 0 ? A.live.h : A.live.l) - s.entry) * d);
   s.peak = Math.max(s.peak, prog);
-  const giveArmed = s.peak >= 0.5 * R, drop = s.peak > 0 ? (s.peak - prog) / s.peak : 0, give = giveArmed && prog <= 0.65 * s.peak;
+  const giveArmed = s.peak >= R, drop = s.peak > 0 ? (s.peak - prog) / s.peak : 0, give = giveArmed && prog <= 0.5 * s.peak;
   const against = x => d > 0 ? x.c < x.o : x.c > x.o;
   const two = against(v[n - 1]) && against(v[n - 2]);
   const mac = A.hist * d < 0, ev = A.lastEv, cho = !!(ev && ev.d === -d && ev.b >= A.n - 3);
   const signs = [
-    { on: give, text: giveArmed ? `Profit turun ${Math.round(drop * 100)}% dari puncak (${fpips(s.peak)} → ${fpips(prog)})` : `Profit belum turun dari puncak (puncak ${fpips(s.peak)})` },
+    { on: give, text: giveArmed ? `Profit turun ${Math.round(drop * 100)}% dari puncak (${fpips(s.peak)} → ${fpips(prog)})` : `Penjaga profit aktif setelah profit ≥ 1R (puncak ${fpips(s.peak)})` },
     { on: two, text: `2 candle M1 ${d > 0 ? 'merah' : 'hijau'} berturut-turut` },
     { on: mac, text: `MACD M1 berbalik ${d > 0 ? 'turun' : 'naik'}` },
     { on: cho, text: `CHoCH ${d > 0 ? 'turun' : 'naik'}${cho ? ' terbentuk' : ' belum terbentuk'}` }];
   const count = signs.filter(x => x.on).length;
-  const lock = giveArmed ? 0.65 * s.peak : null;
-  const action = prog > 0 && (give || count >= 3) ? 'profit' : prog < 0 && count >= 3 ? 'loss' : null;
+  const lock = giveArmed ? 0.5 * s.peak : null;
+  const action = prog > 0 && give ? 'profit' : null; // backtest: cut hanya dari puncak paling bagus
   return { prog, count, signs, lock, lockPrice: lock != null ? s.entry + d * lock : null, action, level: count >= 3 ? 'Tinggi' : count === 2 ? 'Sedang' : count === 1 ? 'Rendah' : 'Aman' };
 }
 function evaluate() {
@@ -254,8 +258,11 @@ function evaluate() {
   }
   if (S.evalT === A.closeT) { save(); return; }
   S.evalT = A.closeT;
-  const htfOk = dir => !H || H.trend !== -dir;
-  const want = A.score >= 2 && A.trend >= 0 && htfOk(1) ? 1 : A.score <= -2 && A.trend <= 0 && htfOk(-1) ? -1 : 0;
+  const htfOk = dir => !H || H.trend !== -dir, H1 = getA('H1'), ses = (() => { const h = new Date(A.closeT + 6e4).getUTCHours(); return h >= 7 && h < 21; })();
+  let want = A.score >= 2 && A.trend >= 0 && htfOk(1) ? 1 : A.score <= -2 && A.trend <= 0 && htfOk(-1) ? -1 : 0;
+  if (want && (!H1 || H1.trend !== want)) want = 0; // wajib searah tren H1
+  if (want && !ses) want = 0; // hanya sesi London + New York
+  S.filt = { h1: H1 ? H1.trend : null, ses };
   s = S.sig;
   if (want && !(s && s.status === 'aktif' && s.dir === want)) {
     if (s && s.status === 'aktif') { pushAlert('warn', `Sinyal berlawanan · tutup ${s.dir > 0 ? 'BUY' : 'SELL'} M1`, `Tutup posisi lama di ${fmt(price)} (${fpips((price - s.entry) * s.dir)}).`, true); closeSignal(s, price, 'Sinyal berlawanan'); }
@@ -278,7 +285,7 @@ function applyTheme() {
 }
 
 /* ---------- tampilan ---------- */
-const accOf = () => { if (!ACC) return null; const c = ACC.hasil_cut && ACC.hasil_cut.M1, o = ACC.hasil && ACC.hasil.M1; return c ? { ...c, mode: 'dengan cut saat berbalik', old: o } : o ? { ...o, mode: 'aturan lama' } : null; };
+const accOf = () => { if (!ACC) return null; const f = ACC.filter && ACC.filter.M1 && ACC.filter.M1['terbaik + spread 41 pips'], o = ACC.hasil && ACC.hasil.M1; return f ? { ...f, mode: 'aturan baru, sudah dipotong spread 41 pips', old: o } : o ? { ...o, mode: 'aturan lama' } : null; };
 function accLine() {
   const a = accOf(); if (!a) return '';
   const pf = a.profit_factor, ok = pf >= 1.15, bad = pf < 1, col = ok ? C.UP : bad ? C.DN : C.WARN, lab = ok ? 'layak' : bad ? 'hati-hati' : 'netral';
@@ -308,7 +315,7 @@ function signalCard(A) {
   if (!s || s.status !== 'aktif') {
     return `<section class="card">
       <div class="crow"><div class="cl"><span class="big" style="color:${NEU}">TUNGGU</span><span class="chip2">Skor ${A.score > 0 ? '+' : ''}${A.score}/4</span></div></div>
-      <p class="note">Belum ada setup. Sinyal M1 dinilai tiap candle tutup: perlu skor ±2, tren searah, dan tidak melawan tren M15.</p>
+      <p class="note">Belum ada setup. Sinyal M1 dinilai tiap candle tutup: skor ±2, searah tren M15 dan <b>H1</b>, dan hanya di sesi London/New York (14:00–04:00 WIB).${S.filt ? ` Sekarang: H1 ${S.filt.h1 > 0 ? 'naik' : S.filt.h1 < 0 ? 'turun' : 'netral'}, sesi ${S.filt.ses ? 'aktif' : 'tutup'}.` : ''}</p>
       <div class="pts">${A.parts.map(p => { const c = p.v > 0 ? UP : p.v < 0 ? DN : NEU; return `<span class="pt" style="color:${c};border-color:${c}55">${p.v > 0 ? '▲' : p.v < 0 ? '▼' : '•'} ${p.label.split(' ')[0]}</span>`; }).join('')}</div>
       ${s && s.status === 'selesai' ? `<div class="muted s12" style="margin-top:10px">Terakhir: ${s.dir > 0 ? 'BUY' : 'SELL'} selesai (${esc(s.reason)}) ${fpips((s.exit - s.entry) * s.dir)}</div>` : ''}
       ${accLine()}<button type="button" class="btn" data-act="detail" style="margin-top:12px;width:100%">Detail kondisi M1</button></section>`;
@@ -349,14 +356,17 @@ function viewDetail() {
   const a = accOf();
   return `<div class="dhead"><button type="button" class="bk" data-act="back" aria-label="Kembali">${ICON(IC.back)}</button><div><h1>Detail ${s ? 'sinyal' : 'kondisi'} M1</h1><div class="muted s12">${s ? (s.dir > 0 ? 'BUY' : 'SELL') + ' · dibuka ' + stamp(s.t) : 'belum ada posisi'}</div></div></div>
   <section class="sec"><div class="sech"><span>${s ? 'Kenapa ' + (s.dir > 0 ? 'BUY' : 'SELL') + ' (saat sinyal muncul)' : 'Kondisi indikator sekarang'}</span>${s ? `<span>skor ${s.score > 0 ? '+' : ''}${s.score}/4</span>` : A ? `<span>skor ${A.score > 0 ? '+' : ''}${A.score}/4</span>` : ''}</div><div class="dcard">${why || '<div class="muted s12">Memuat…</div>'}</div></section>
+  <section class="sec"><div class="sech"><span>Filter sinyal</span></div><div class="dcard">
+    <div class="drow"><span>Tren H1<em>sinyal M1 wajib searah</em></span><b style="color:${!getA('H1') ? NEU : getA('H1').trend > 0 ? UP : getA('H1').trend < 0 ? DN : NEU}">${!getA('H1') ? '…' : getA('H1').trend > 0 ? '▲ Naik' : getA('H1').trend < 0 ? '▼ Turun' : '• Netral'}</b></div>
+    <div class="drow"><span>Sesi London + New York<em>14:00–04:00 WIB</em></span><b style="color:${(h => h >= 7 && h < 21)(new Date().getUTCHours()) ? UP : NEU}">${(h => h >= 7 && h < 21)(new Date().getUTCHours()) ? '✓ Aktif' : '• Di luar sesi'}</b></div></div></section>
   <section class="sec"><div class="sech"><span>Kondisi pasar</span></div><div class="grid2">
     <div class="box"><span>Sesi</span><b>${ses.name}</b><em>${ses.note}</em></div>
     <div class="box"><span>Volatilitas M1 (ATR 14)</span><b class="mono">${atrP.toLocaleString('id-ID')} pips</b><em>${vol}</em></div></div></section>
   ${s ? `<section class="sec"><div class="sech"><span>Rencana posisi (contoh 0,01 lot = $0,01/pip)</span></div><div class="dcard">${plan}</div></section>` : ''}
   <section class="sec"><div class="sech"><span>Kapan disarankan cut sebelum TP</span></div><div class="dcard rules">
-    <p><b style="color:var(--warn)">Cut profit</b>, saat posisi sudah untung: kalau profit turun 35% dari puncaknya (setelah puncak minimal setengah jarak SL), atau 3 dari 4 tanda berbalik menyala.</p>
-    <p><b style="color:var(--dn)">Cut loss lebih awal</b>, saat posisi rugi: kalau 3 dari 4 tanda berbalik menyala sebelum harga menyentuh SL.</p>
-    <p class="muted s12">Tanda berbalik: profit turun dari puncak · 2 candle M1 berlawanan · MACD berbalik · CHoCH berlawanan.</p></div></section>
+    <p><b style="color:var(--warn)">Cut profit</b>: setelah profit mencapai 1R (sejauh jarak SL), kalau profit turun 50% dari puncaknya, aplikasi menyuruh tutup tanpa menunggu TP.</p>
+    <p><b>Rugi</b> ditahan sampai SL, karena di backtest cut loss lebih awal justru memperburuk hasil.</p>
+    <p class="muted s12">Sinyal M1 hanya diambil kalau searah tren H1 dan di sesi London/New York. Tanda berbalik lain (2 candle berlawanan, MACD, CHoCH) ditampilkan sebagai info.</p></div></section>
   ${a ? `<section class="sec warnbox"><b>Akurasi historis M1 (${a.mode}): ${String(a.winrate).replace('.', ',')}% · PF ${String(a.profit_factor).replace('.', ',')}</b>
     <p>${a.old ? `Aturan lama: ${String(a.old.winrate).replace('.', ',')}% · PF ${String(a.old.profit_factor).replace('.', ',')}. ` : ''}Backtest ${a.sinyal} sinyal, ${a.dari} s/d ${a.sampai}, data ${esc(ACC.simbol || '')}. Belum termasuk spread; hasil masa lalu bukan jaminan.</p></section>` : ''}`;
 }
@@ -399,6 +409,70 @@ function tabSet() {
     <div class="muted s11" style="margin-top:10px">Sinyal dibuat otomatis dari aturan indikator, bukan saran investasi. Trading emas berisiko tinggi; selalu pakai stop loss dan atur lot sendiri.</div></section>`;
 }
 
+
+/* ---------- Bot auto-trade (server Netlify + MetaApi, akun MT5 demo) ---------- */
+const BOT = (() => { const b = load_('vnxyBot'); return { url: b.url || '', key: b.key || '', st: null, err: '', busy: false, at: 0, form: null, draft: {} }; })();
+const botSave = () => { try { localStorage.setItem('vnxyBot', JSON.stringify({ url: BOT.url, key: BOT.key })); } catch (e) {} };
+const botBase = () => BOT.url.replace(/\/+$/, '');
+async function botCall(path, body) {
+  const t = await httpReq(body ? 'POST' : 'GET', botBase() + '/api/' + path, { 'x-bot-key': BOT.key }, body ? JSON.stringify(body) : '');
+  let j; try { j = JSON.parse(t); } catch (e) { throw new Error('Balasan server bukan JSON. Cek alamat server.'); }
+  if (j.error) throw new Error(j.error);
+  return j;
+}
+async function botRefresh(quiet) {
+  if (!BOT.url || !BOT.key) return;
+  try { BOT.st = await botCall('status'); BOT.err = BOT.st.error || ''; BOT.at = Date.now(); }
+  catch (e) { BOT.err = e.message; }
+  if (S.tab === 'bot' && !typing()) render(); else if (S.tab === 'bot') renderPending = true;
+}
+setInterval(() => { if (S.tab === 'bot' && document.visibilityState !== 'hidden') botRefresh(true); }, 20000);
+const money = (v, cur) => v == null ? '—' : (+v).toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + (cur ? ' ' + cur : '');
+function tabBot() {
+  const { UP, DN, NEU } = C;
+  if (!BOT.url || !BOT.key || BOT.form) return `<section class="sec"><div class="sech"><span>Sambungkan server bot</span></div>
+    <p class="muted s12" style="margin:0 0 10px">Bot jalan di server Netlify Anda (tiap menit) dan trading di akun MT5 <b>demo</b> lewat MetaApi. Posisinya muncul di aplikasi MT5 di HP Anda.</p>
+    <label class="fld"><span>Alamat server</span><input type="url" data-bot="url" placeholder="https://nama-bot.netlify.app" value="${esc(BOT.draft.url ?? BOT.url)}" autocomplete="off"></label>
+    <label class="fld"><span>Kunci bot (BOT_KEY)</span><input type="password" data-bot="key" placeholder="kunci yang Anda isi di Netlify" value="${esc(BOT.draft.key ?? BOT.key)}" autocomplete="off"></label>
+    <div class="btns"><button type="button" class="btn pri" data-act="botConnect">Sambungkan</button>${BOT.form && BOT.url ? '<button type="button" class="btn" data-act="botCancel">Batal</button>' : ''}</div>
+    ${BOT.err ? `<p class="s12" style="color:${DN}">${esc(BOT.err)}</p>` : ''}</section>`;
+  const j = BOT.st;
+  if (!j) return `<section class="sec"><p class="note">${BOT.err ? `<span style="color:${DN}">${esc(BOT.err)}</span>` : 'Memuat status bot…'}</p><div class="btns"><button type="button" class="btn" data-act="botRefresh">Coba lagi</button><button type="button" class="btn" data-act="botForm">Ubah server</button></div></section>`;
+  const a = j.account, c = j.cfg, st = j.state || {}, on = c.enabled, beatAge = st.beat ? (Date.now() - st.beat) / 6e4 : 99;
+  const pl = a && st.dayStart != null ? a.equity - st.dayStart : null;
+  return `<section class="sec"><div class="card">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><div><div class="muted s11">Bot M1 · ${esc(c.symbol)}</div><div class="big" style="font-size:22px;color:${on ? UP : NEU}">${on ? '● Menyala' : '○ Mati'}</div></div>
+      <button type="button" class="tgl ${on ? 'on' : ''}" data-act="botToggle" aria-pressed="${on}" ${BOT.busy || (a && a.live && !j.allowLive) ? 'disabled' : ''}><span>${on ? 'Matikan' : 'Nyalakan'}</span><i></i></button></div>
+    <div class="muted s12" style="margin-top:6px">${esc(st.status || '—')}${beatAge > 3 ? ` · <span style="color:${DN}">server belum berdetak ${beatAge > 60 ? '> 1 jam' : Math.round(beatAge) + ' menit'}</span>` : ''}</div>
+    ${BOT.err ? `<div class="s12" style="color:${DN};margin-top:6px">${esc(BOT.err)}</div>` : ''}
+    ${!j.metaapi ? `<div class="warnbox" style="margin-top:8px">Isi METAAPI_TOKEN dan METAAPI_ACCOUNT_ID di pengaturan Netlify dulu.</div>` : ''}
+    ${a && a.live ? `<div class="warnbox" style="margin-top:8px">Akun ini <b>LIVE</b>. Bot dikunci untuk akun demo, jadi tidak akan membuka order.</div>` : ''}
+  </div></section>
+  ${a ? `<section class="sec"><div class="sech"><span>Akun MT5</span><span class="muted s11">${a.live ? 'LIVE' : 'DEMO'}</span></div><div class="dcard">
+    <div class="drow"><span>Broker<em>${esc(a.server || '')}</em></span><b>${esc(a.broker || '—')}</b></div>
+    <div class="drow"><span>Login</span><b class="mono">${esc(a.login)}</b></div>
+    <div class="drow"><span>Balance</span><b class="mono">${money(a.balance, a.currency)}</b></div>
+    <div class="drow"><span>Equity</span><b class="mono">${money(a.equity, a.currency)}</b></div>
+    <div class="drow"><span>Hasil hari ini<em>${st.dayN || 0} trade · batas rugi ${c.dailyLoss}%</em></span><b class="mono" style="color:${pl == null ? NEU : pl >= 0 ? UP : DN}">${pl == null ? '—' : (pl >= 0 ? '+' : '') + money(pl)}</b></div></div></section>` : ''}
+  <section class="sec"><div class="sech"><span>Posisi bot</span><span class="muted s11">${j.positions.length}</span></div>
+    ${j.positions.length ? j.positions.map(p => { const b = /BUY/.test(p.type); return `<div class="dcard" style="margin-bottom:8px">
+      <div class="drow"><span><b style="color:${b ? UP : DN}">${b ? 'BUY' : 'SELL'}</b> ${esc(p.symbol)} · ${p.volume} lot</span><b class="mono" style="color:${p.profit >= 0 ? UP : DN}">${p.profit >= 0 ? '+' : ''}${money(p.profit)}</b></div>
+      <div class="drow"><span>Entry → sekarang</span><b class="mono">${fmt(p.openPrice)} → ${fmt(p.currentPrice)}</b></div>
+      <div class="drow"><span>SL / TP</span><b class="mono">${p.stopLoss ? fmt(p.stopLoss) : '—'} / ${p.takeProfit ? fmt(p.takeProfit) : '—'}</b></div></div>`; }).join('') : '<p class="note">Belum ada posisi. Bot membuka order saat sinyal M1 searah tren H1, di sesi London/New York.</p>'}
+    <button type="button" class="btn" data-act="botKill" style="width:100%;border-color:${DN};color:${DN};margin-top:4px">STOP DARURAT: tutup semua posisi bot &amp; matikan</button></section>
+  <section class="sec"><div class="sech"><span>Pengaturan bot</span></div>
+    <label class="fld"><span>Simbol di broker Anda<em>mis. XAUUSD, XAUUSD.m, GOLD</em></span><input data-botcfg="symbol" value="${esc(BOT.draft.symbol ?? c.symbol)}" autocomplete="off"></label>
+    <label class="fld"><span>Risiko per trade (% balance)<em>0,1–5</em></span><input type="number" step="0.1" min="0.1" max="5" data-botcfg="risk" value="${esc(BOT.draft.risk ?? c.risk)}"></label>
+    <label class="fld"><span>Batas rugi harian (%)<em>bot berhenti sampai besok</em></span><input type="number" step="1" min="1" max="20" data-botcfg="dailyLoss" value="${esc(BOT.draft.dailyLoss ?? c.dailyLoss)}"></label>
+    <label class="fld"><span>Maks. trade per hari</span><input type="number" step="1" min="1" max="50" data-botcfg="maxTrades" value="${esc(BOT.draft.maxTrades ?? c.maxTrades)}"></label>
+    <button type="button" class="tgl ${c.session ? 'on' : ''}" data-act="botSes" aria-pressed="${c.session}"><span>Hanya sesi London + New York (14:00–04:00 WIB)</span><i></i></button>
+    <div class="btns" style="margin-top:10px"><button type="button" class="btn pri" data-act="botSaveCfg" ${BOT.busy ? 'disabled' : ''}>Simpan pengaturan</button><button type="button" class="btn" data-act="botForm">Ubah server</button></div></section>
+  <section class="sec"><div class="sech"><span>Log bot</span><span class="muted s11">${BOT.at ? hhmm(BOT.at) : ''}</span></div>
+    ${(st.log || []).length ? `<div class="dcard">${st.log.slice(0, 30).map(l => `<div class="drow" style="align-items:flex-start"><span class="mono s11 muted" style="flex:none">${hhmm(l.t)}</span><span class="s12" style="text-align:right;color:${l.kind === 'bad' ? DN : l.kind === 'good' ? UP : l.kind === 'warn' ? 'var(--warn)' : 'inherit'}">${esc(l.text)}</span></div>`).join('')}</div>` : '<p class="note">Belum ada catatan.</p>'}
+    <div class="muted s11" style="margin-top:10px">Backtest M1 aturan ini setelah spread masih rugi (PF di bawah 1). Pakai akun demo untuk menguji; jangan pindah ke akun live sebelum hasil demo terbukti untung.</div></section>`;
+}
+async function botAct(fn, okMsg) { BOT.busy = true; render(); try { await fn(); if (okMsg) toast(okMsg); } catch (e) { toast(e.message); BOT.err = e.message; } BOT.busy = false; await botRefresh(); }
+
 function render() {
   renderPending = false;
   applyTheme();
@@ -406,17 +480,17 @@ function render() {
   const live = d && d.c.length ? d.c[d.c.length - 1] : null, ref = d && d.c.length > 60 ? d.c[d.c.length - 61].c : null, ch = live && ref ? live.c - ref : 0;
   const stat = d && d.err ? `<span style="color:${DN}">● ${esc(d.err)}</span>` : d && d.at ? `<span style="color:${UP}">●</span> ${hhmm(d.at)}` : '…';
   const detail = S.tab === 'sig' && S.view === 'detail';
-  const body = detail ? viewDetail() : S.tab === 'hist' ? tabHist() : S.tab === 'set' ? tabSet() : tabSignal();
+  const body = detail ? viewDetail() : S.tab === 'hist' ? tabHist() : S.tab === 'set' ? tabSet() : S.tab === 'bot' ? tabBot() : tabSignal();
   $('#app').innerHTML = `<div class="wrap">
   <header class="hd"><div class="brand"><img src="logo.png" alt="Logo vnxytech" width="36" height="36"><span>vnxytech</span></div><span class="muted s11" id="clock"></span></header>
-  ${detail ? '' : S.tab === 'set' ? '<h1 class="ttl">Atur</h1>' : S.tab === 'hist' ? '<h1 class="ttl">Riwayat M1</h1>' : `
+  ${detail ? '' : S.tab === 'bot' ? '<h1 class="ttl">Bot MT5</h1>' : S.tab === 'set' ? '<h1 class="ttl">Atur</h1>' : S.tab === 'hist' ? '<h1 class="ttl">Riwayat M1</h1>' : `
   <div class="px"><div class="muted s12">${SOURCES[src].short}${src !== S.src ? ' · cadangan' : ''} · ${stat}</div>
     <div class="pxr"><span class="mono pxv">${live ? fmt(live.c) : '—'}</span>${live && ref ? `<span style="color:${ch >= 0 ? UP : DN};font-weight:600;font-size:13px">${ch >= 0 ? '+' : ''}${(ch / ref * 100).toFixed(2)}% <span class="muted s11">1 jam</span></span>` : ''}</div></div>
   <div class="m1bar"><span class="m1">M1 · Scalping</span><span class="m1cd">candle tutup <b class="mono" id="cdown">–</b></span></div>
   ${S.src === 'twelve' && !tdKey() ? `<button type="button" class="keyban" data-act="tab" data-k="set"><b>Isi API key Twelve Data</b><span>Sekarang memakai PAXG (cadangan) yang selisih ribuan pips dari FXCM. Ketuk untuk mengisi key di Atur.</span></button>` : ''}`}
   ${body}
   </div>
-  <nav class="nav" aria-label="Menu utama">${[['sig', 'Sinyal'], ['hist', 'Riwayat'], ['set', 'Atur']].map(([k, l]) => `<button type="button" class="${S.tab === k ? 'on' : ''}" data-act="tab" data-k="${k}" aria-current="${S.tab === k ? 'page' : 'false'}">${l}</button>`).join('')}</nav>`;
+  <nav class="nav" aria-label="Menu utama">${[['sig', 'Sinyal'], ['hist', 'Riwayat'], ['bot', 'Bot'], ['set', 'Atur']].map(([k, l]) => `<button type="button" class="${S.tab === k ? 'on' : ''}" data-act="tab" data-k="${k}" aria-current="${S.tab === k ? 'page' : 'false'}">${l}</button>`).join('')}</nav>`;
   renderUpd(); tick();
 }
 
@@ -436,7 +510,20 @@ window.vnxyStatus = msg => { if (S.update && msg) { S.dlState = msg; renderUpd()
 document.addEventListener('click', e => {
   const b = e.target.closest('[data-act]'); if (!b) return;
   const k = b.dataset.k, act = b.dataset.act;
-  if (act === 'tab') { S.tab = k; S.view = 'main'; render(); window.scrollTo(0, 0); }
+  if (act === 'tab') { S.tab = k; S.view = 'main'; render(); window.scrollTo(0, 0); if (k === 'bot') botRefresh(); }
+  else if (act === 'botConnect') { const u = (document.querySelector('[data-bot="url"]') || {}).value || '', ky = (document.querySelector('[data-bot="key"]') || {}).value || '';
+    let url = u.trim(); if (url && !/^https:\/\//.test(url)) url = 'https://' + url.replace(/^http:\/\//, '');
+    if (!url || !ky.trim()) { toast('Isi alamat server dan kunci bot'); return; }
+    BOT.url = url; BOT.key = ky.trim(); BOT.form = null; BOT.draft = {}; BOT.st = null; BOT.err = ''; botSave(); render(); botRefresh(); }
+  else if (act === 'botForm') { BOT.form = true; render(); }
+  else if (act === 'botCancel') { BOT.form = null; render(); }
+  else if (act === 'botRefresh') { BOT.err = ''; botRefresh(); }
+  else if (act === 'botToggle') { if (!BOT.st) return; const on = !BOT.st.cfg.enabled; botAct(() => botCall('config', { enabled: on }), on ? 'Bot dinyalakan' : 'Bot dimatikan'); }
+  else if (act === 'botSes') { if (!BOT.st) return; botAct(() => botCall('config', { session: !BOT.st.cfg.session })); }
+  else if (act === 'botSaveCfg') { const v = n => (document.querySelector(`[data-botcfg="${n}"]`) || {}).value;
+    botAct(() => botCall('config', { symbol: (v('symbol') || '').trim(), risk: +v('risk'), dailyLoss: +v('dailyLoss'), maxTrades: +v('maxTrades') }), 'Pengaturan bot disimpan').then(() => { BOT.draft = {}; render(); }); }
+  else if (act === 'botKill') { if (!BOT.st) return; if (!b.dataset.sure) { b.dataset.sure = '1'; b.textContent = 'Ketuk sekali lagi untuk STOP'; setTimeout(() => { if (b.isConnected) { delete b.dataset.sure; b.innerHTML = 'STOP DARURAT: tutup semua posisi bot &amp; matikan'; } }, 4000); return; }
+    botAct(async () => { const r = await botCall('kill', {}); toast(`${r.closed} posisi ditutup, bot mati`); }); }
   else if (act === 'detail') { S.view = 'detail'; render(); window.scrollTo(0, 0); }
   else if (act === 'back') { S.view = 'main'; render(); window.scrollTo(0, 0); }
   else if (act === 'theme') { S.theme = k; save(); render(); }
@@ -458,7 +545,8 @@ document.addEventListener('click', e => {
   else if (act === 'laterUpdate') { S.update = null; renderUpd(); }
 });
 document.addEventListener('input', e => {
-  const k = e.target.dataset && e.target.dataset.per; if (!k) return;
+  const ds = e.target.dataset || {}; if (ds.botcfg || ds.bot) { BOT.draft[ds.botcfg || ds.bot] = e.target.value; return; }
+  const k = ds.per; if (!k) return;
   S.per = { ...S.per, [k]: e.target.value }; save();
 });
 document.addEventListener('focusout', () => { setTimeout(() => { if (!typing() && renderPending) render(); }, 50); });

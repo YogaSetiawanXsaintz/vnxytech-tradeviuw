@@ -1,0 +1,6 @@
+[build]
+  command = "echo 'vnxytech bot'"
+  publish = "public"
+
+[functions]
+  directory = "netlify/functions"

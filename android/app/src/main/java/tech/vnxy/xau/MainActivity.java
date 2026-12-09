@@ -235,6 +235,49 @@ public class MainActivity extends Activity {
             } catch (Exception ignored) {}
         }
 
+        /** HTTPS GET/POST dengan header (untuk server bot). Hasil ke window.vnxyHttp(id, ok, body). */
+        @JavascriptInterface
+        public void httpRequest(final String method, final String url, final String headersJson, final String body, final String id) {
+            if (url == null || !url.startsWith("https://")) {
+                js("window.vnxyHttp && window.vnxyHttp(" + JSONObject.quote(id) + ",false," + JSONObject.quote("URL harus https://") + ")");
+                return;
+            }
+            NET.execute(() -> {
+                boolean ok = false; String out;
+                try {
+                    HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
+                    c.setRequestMethod("POST".equals(method) ? "POST" : "GET");
+                    c.setRequestProperty("User-Agent", "vnxytech-app");
+                    c.setRequestProperty("Accept", "application/json");
+                    if (headersJson != null && !headersJson.isEmpty()) {
+                        JSONObject h = new JSONObject(headersJson);
+                        java.util.Iterator<String> it = h.keys();
+                        while (it.hasNext()) { String k = it.next(); c.setRequestProperty(k, h.optString(k)); }
+                    }
+                    c.setConnectTimeout(10000);
+                    c.setReadTimeout(30000);
+                    if ("POST".equals(method)) {
+                        c.setDoOutput(true);
+                        c.setRequestProperty("Content-Type", "application/json");
+                        byte[] b = (body == null ? "" : body).getBytes("UTF-8");
+                        try (java.io.OutputStream os = c.getOutputStream()) { os.write(b); }
+                    }
+                    int code = c.getResponseCode();
+                    StringBuilder sb = new StringBuilder();
+                    java.io.InputStream in = code >= 400 ? c.getErrorStream() : c.getInputStream();
+                    if (in != null) try (BufferedReader r = new BufferedReader(new InputStreamReader(in, "UTF-8"))) {
+                        String line; while ((line = r.readLine()) != null) sb.append(line);
+                    }
+                    out = sb.toString();
+                    ok = code < 400 || out.startsWith("{");
+                    if (!ok) out = "HTTP " + code;
+                } catch (Exception e) {
+                    out = "Tidak bisa terhubung (" + e.getClass().getSimpleName() + ")";
+                }
+                js("window.vnxyHttp && window.vnxyHttp(" + JSONObject.quote(id) + "," + ok + "," + JSONObject.quote(out) + ")");
+            });
+        }
+
         /** Ambil data pasar (HTTPS GET) di thread latar, hasil dikirim ke window.vnxyHttp(id, ok, body). */
         @JavascriptInterface
         public void httpGet(final String url, final String id) {
