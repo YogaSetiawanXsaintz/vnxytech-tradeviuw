@@ -7,13 +7,17 @@
 //| bebas risiko. Batas rugi harian dalam uang. Khusus akun DEMO.    |
 //+------------------------------------------------------------------+
 #property copyright "vnxytech"
-#property version   "1.30"
+#property version   "1.40"
 #property description "vnxytech XAU M1 Trailing - One step to the next step. Khusus akun demo."
 #include <Trade/Trade.mqh>
 
 input double InpLot           = 0.01;     // Lot per posisi
 input int    InpMaxPos        = 3;        // Maks. posisi terbuka bersamaan
 input double InpDailyLossMoney= 10.0;     // Batas rugi harian (uang akun, mis. 10 = $10)
+input double InpDailyTarget   = 25.0;     // Target profit harian: tercapai = tutup posisi EA & berhenti sampai besok (0 = mati)
+input int    InpMaxEntries    = 0;        // Batas entry per hari (0 = tanpa batas)
+input double InpMaxRiskMoney  = 3.0;      // Risiko maksimal per entry ($) kalau kena SL darurat (0 = tanpa batas)
+input bool   InpRiskNarrow    = true;     // Kalau SL darurat lebih lebar: true = SL dipersempit, false = sinyal dilewati
 input double InpSlAtr         = 2.0;      // SL darurat = berapa kali ATR M1
 input double InpBeTrigger     = 1.5;      // Geser SL ke impas setelah profit posisi mencapai ($)
 input double InpBeLock        = 0.20;     // Profit yang dikunci saat impas ($)
@@ -378,6 +382,12 @@ void DailyCheck()
       GVSet("HALT", 1);
       Log("Batas rugi harian " + DoubleToString(InpDailyLossMoney, 2) + " tercapai. " + (string)n + " posisi EA ditutup, EA berhenti sampai 07:00 WIB besok.", true);
    }
+   if(GVGet("HALT") == 0 && start > 0 && InpDailyTarget > 0 && eq - start >= InpDailyTarget)
+   {
+      int n = CloseAll();
+      GVSet("HALT", 2);
+      Log("TARGET HARIAN +" + DoubleToString(InpDailyTarget, 2) + " tercapai (hari ini +" + DoubleToString(eq - start, 2) + "). " + (string)n + " posisi EA ditutup, EA istirahat sampai 07:00 WIB besok.", true);
+   }
 }
 
 void Panel()
@@ -386,7 +396,7 @@ void Panel()
    int dir = 0; bool safe = true; int n = Scan(dir, safe);
    string s = "vnxytech EA M1 TRAILING" + (InpFastMode ? " (MODE CEPAT)" : "") + "  |  One step to the next step\n";
    s += "Akun: " + (AccountInfoInteger(ACCOUNT_TRADE_MODE) == ACCOUNT_TRADE_MODE_DEMO ? "DEMO" : "LIVE") + "   Balance " + DoubleToString(AccountInfoDouble(ACCOUNT_BALANCE), 2) + "   Equity " + DoubleToString(eq, 2) + "\n";
-   s += "Hari ini: " + (start > 0 ? DoubleToString(eq - start, 2) : "-") + " / batas -" + DoubleToString(InpDailyLossMoney, 2) + "   Entry hari ini " + (string)(int)GVGet("DN") +
+   s += "Hari ini: " + (start > 0 ? DoubleToString(eq - start, 2) : "-") + " / batas -" + DoubleToString(InpDailyLossMoney, 2) + (InpDailyTarget > 0 ? " / target +" + DoubleToString(InpDailyTarget, 2) : "") + "   Entry hari ini " + (string)(int)GVGet("DN") + (InpMaxEntries > 0 ? "/" + (string)InpMaxEntries : "") +
         "   Posisi " + (string)n + "/" + (string)InpMaxPos + (n > 0 ? (dir > 0 ? " BUY" : " SELL") + (safe ? " (aman)" : "") : "") + "\n";
    s += "Status: " + status + "\n\nLog:\n";
    for(int i = 0; i < 8; i++) if(logs[i] != "") s += logs[i] + "\n";
@@ -453,7 +463,8 @@ void OnTick()
    datetime b = iTime(_Symbol, PERIOD_M1, 0);
    if(b == 0 || b == lastBar) return;
    lastBar = b;
-   if(GVGet("HALT") > 0) { status = "Berhenti: batas rugi harian tercapai (lanjut 07:00 WIB)"; Panel(); return; }
+   if(GVGet("HALT") == 1) { status = "Berhenti: batas rugi harian tercapai (lanjut 07:00 WIB)"; Panel(); return; }
+   if(GVGet("HALT") == 2) { status = "Target harian tercapai, istirahat sampai 07:00 WIB"; Panel(); return; }
 
    UpdateSwing();
    double atr = 0; string why = "", reason = "";
@@ -477,12 +488,23 @@ void OnTick()
    if(n >= InpMaxPos) { status = "Posisi sudah maksimal (" + (string)n + ")"; Panel(); return; }
    if(n > 0 && !safe) { status = "Menunggu posisi sebelumnya aman (SL di impas) sebelum tambah posisi"; Panel(); return; }
    if(!re && lastEntryBar > 0 && (b - lastEntryBar) < InpGapBars * 60) { status = "Jeda antar entry"; Panel(); return; }
+   if(InpMaxEntries > 0 && GVGet("DN") >= InpMaxEntries) { status = "Batas " + (string)InpMaxEntries + " entry hari ini tercapai"; Panel(); return; }
 
    MqlTick tk;
    if(!SymbolInfoTick(_Symbol, tk)) return;
    double price = (want > 0) ? tk.ask : tk.bid;
    double sl = price - want * InpSlAtr * atrNow;
    double lot = MathMin(MathMax(InpLot, SymbolInfoDouble(_Symbol, SYMBOL_VOLUME_MIN)), SymbolInfoDouble(_Symbol, SYMBOL_VOLUME_MAX));
+   double mppE = MoneyPerPrice(want, lot, price);
+   if(InpMaxRiskMoney > 0 && mppE > 0 && mppE * MathAbs(price - sl) > InpMaxRiskMoney)
+   {
+      double wide = mppE * MathAbs(price - sl);
+      if(!InpRiskNarrow) { Log("Sinyal dilewati: risiko SL darurat " + DoubleToString(wide, 2) + " > batas " + DoubleToString(InpMaxRiskMoney, 2)); status = "Sinyal dilewati: SL terlalu lebar"; Panel(); return; }
+      sl = price - want * (InpMaxRiskMoney / mppE);
+      double stopMin = (SymbolInfoInteger(_Symbol, SYMBOL_TRADE_STOPS_LEVEL) + 5) * _Point + (tk.ask - tk.bid);
+      if((price - sl) * want < stopMin) { status = "Sinyal dilewati: SL terlalu sempit untuk broker"; Panel(); return; }
+      Log("SL darurat dipersempit: risiko " + DoubleToString(wide, 2) + " -> " + DoubleToString(InpMaxRiskMoney, 2));
+   }
    bool ok = (want > 0)
       ? trade.Buy(lot, _Symbol, 0, NormalizeDouble(sl, _Digits), 0, "VNXY TRAIL")
       : trade.Sell(lot, _Symbol, 0, NormalizeDouble(sl, _Digits), 0, "VNXY TRAIL");
