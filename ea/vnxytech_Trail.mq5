@@ -7,7 +7,7 @@
 //| bebas risiko. Batas rugi harian dalam uang. Khusus akun DEMO.    |
 //+------------------------------------------------------------------+
 #property copyright "vnxytech"
-#property version   "1.10"
+#property version   "1.20"
 #property description "vnxytech XAU M1 Trailing - One step to the next step. Khusus akun demo."
 #include <Trade/Trade.mqh>
 
@@ -15,9 +15,13 @@ input double InpLot           = 0.01;     // Lot per posisi
 input int    InpMaxPos        = 3;        // Maks. posisi terbuka bersamaan
 input double InpDailyLossMoney= 10.0;     // Batas rugi harian (uang akun, mis. 10 = $10)
 input double InpSlAtr         = 2.0;      // SL darurat = berapa kali ATR M1
-input double InpBeTrigger     = 1.0;      // Geser SL ke impas setelah profit posisi mencapai ($)
+input double InpBeTrigger     = 1.5;      // Geser SL ke impas setelah profit posisi mencapai ($)
 input double InpBeLock        = 0.20;     // Profit yang dikunci saat impas ($)
-input double InpTrailAtr      = 1.0;      // Jarak trailing = berapa kali ATR M1
+input int    InpTrailMode     = 1;        // Cara trailing: 1 = ikut high/low candle (struktur), 0 = jarak ATR
+input int    InpSwingBars     = 5;        // Trailing struktur: high/low dari berapa candle terakhir
+input double InpTrailStart    = 2.0;      // Trailing mulai setelah profit posisi mencapai ($)
+input double InpTrailAtr      = 2.0;      // Trailing ATR: jarak = berapa kali ATR M1
+input bool   InpReentry       = true;     // Masuk ulang kalau posisi untung tertutup tapi tren masih lanjut
 input double InpCutProfit     = 0;        // Tutup posisi saat profit mencapai ($), 0 = tanpa batas
 input int    InpGapBars       = 3;        // Jeda minimal antar entry (candle M1)
 input bool   InpFastMode      = false;    // MODE CEPAT: hanya indikator M1 (EMA 8/21/50, RSI, CHoCH/BOS, volume)
@@ -30,7 +34,9 @@ input long   InpMagic         = 20261211; // Magic number
 
 CTrade   trade;
 datetime lastBar = 0, lastEntryBar = 0;
-double   atrNow  = 0;
+double   atrNow  = 0, swHi = 0, swLo = 0;
+int      reDir   = 0;
+datetime reUntil = 0;
 string   status  = "Mulai...";
 string   logs[8];
 
@@ -256,8 +262,13 @@ void Manage()
       {
          double be = en + d * (InpBeLock / mpp);
          if(sl <= 0 || (be - sl) * d > 0) newSl = be;
-         double tr = cur - d * InpTrailAtr * atrNow; // trailing mengikuti harga
-         if((tr - newSl) * d > 0) newSl = tr;
+         if(pf >= InpTrailStart)
+         {
+            double tr = (InpTrailMode == 1 && swHi > 0 && swLo > 0)
+                        ? (d > 0 ? swLo - 0.2 * atrNow : swHi + 0.2 * atrNow) // di luar high/low beberapa candle terakhir
+                        : cur - d * InpTrailAtr * atrNow;                     // jarak ATR
+            if((tr - newSl) * d > 0) newSl = tr;
+         }
       }
       if(newSl != sl && (sl <= 0 || (newSl - sl) * d >= step) && (cur - newSl) * d >= stopMin)
       {
@@ -305,6 +316,22 @@ void Panel()
    Comment(s);
 }
 
+void UpdateSwing()
+{
+   MqlRates r[]; int n = CopyRates(_Symbol, PERIOD_M1, 1, MathMax(2, InpSwingBars), r);
+   if(n <= 0) return;
+   swHi = -DBL_MAX; swLo = DBL_MAX;
+   for(int i = 0; i < n; i++) { swHi = MathMax(swHi, r[i].high); swLo = MathMin(swLo, r[i].low); }
+}
+int Scan0() { int d = 0; bool s = true; return Scan(d, s); }
+bool TrendStill(int dir)
+{
+   MqlRates m1[]; int n = CopyRates(_Symbol, PERIOD_M1, 1, 300, m1);
+   if(n < 80) return false;
+   double e8 = EmaLast(m1, n, 8), e21 = EmaLast(m1, n, 21), e50 = EmaLast(m1, n, 50), c = m1[n - 1].close;
+   return dir > 0 ? (c > e8 && e8 > e21 && e21 > e50) : (c < e8 && e8 < e21 && e21 < e50);
+}
+
 int OnInit()
 {
    if(AccountInfoInteger(ACCOUNT_TRADE_MODE) != ACCOUNT_TRADE_MODE_DEMO && !InpAllowLive)
@@ -334,6 +361,7 @@ void OnTradeTransaction(const MqlTradeTransaction &t, const MqlTradeRequest &rq,
    if(en != DEAL_ENTRY_OUT && en != DEAL_ENTRY_OUT_BY) return;
    double p = HistoryDealGetDouble(t.deal, DEAL_PROFIT) + HistoryDealGetDouble(t.deal, DEAL_SWAP) + HistoryDealGetDouble(t.deal, DEAL_COMMISSION);
    Log("Posisi ditutup di " + Px(HistoryDealGetDouble(t.deal, DEAL_PRICE)) + ": " + (p >= 0 ? "+" : "") + DoubleToString(p, 2), true);
+   if(p > 0) { reDir = (HistoryDealGetInteger(t.deal, DEAL_TYPE) == DEAL_TYPE_BUY) ? -1 : 1; reUntil = TimeCurrent() + 10 * 60; }
 }
 
 void OnTick()
@@ -349,9 +377,14 @@ void OnTick()
    lastBar = b;
    if(GVGet("HALT") > 0) { status = "Berhenti: batas rugi harian tercapai (lanjut 07:00 WIB)"; Panel(); return; }
 
+   UpdateSwing();
    double atr = 0; string why = "", reason = "";
    int want = Signal(atr, why, reason);
    if(atr > 0) atrNow = atr;
+   bool re = false;
+   if(want == 0 && InpReentry && reDir != 0 && TimeCurrent() <= reUntil && Scan0() == 0 && TrendStill(reDir))
+   { want = reDir; re = true; reason = "masuk ulang: tren EMA 8/21/50 masih " + Arrow(reDir); why = "Tren lanjut, masuk ulang"; }
+   if(reDir != 0 && TimeCurrent() > reUntil) reDir = 0;
    int dir = 0; bool safe = true;
    int n = Scan(dir, safe);
    status = why;
@@ -365,7 +398,7 @@ void OnTick()
    }
    if(n >= InpMaxPos) { status = "Posisi sudah maksimal (" + (string)n + ")"; Panel(); return; }
    if(n > 0 && !safe) { status = "Menunggu posisi sebelumnya aman (SL di impas) sebelum tambah posisi"; Panel(); return; }
-   if(lastEntryBar > 0 && (b - lastEntryBar) < InpGapBars * 60) { status = "Jeda antar entry"; Panel(); return; }
+   if(!re && lastEntryBar > 0 && (b - lastEntryBar) < InpGapBars * 60) { status = "Jeda antar entry"; Panel(); return; }
 
    MqlTick tk;
    if(!SymbolInfoTick(_Symbol, tk)) return;
@@ -383,6 +416,7 @@ void OnTick()
       double risk = MoneyPerPrice(want, lot, price) * MathAbs(price - sl);
       Log((want > 0 ? "BUY " : "SELL ") + DoubleToString(lot, 2) + " di ~" + Px(price) + " | SL darurat " + Px(sl) + " (risiko " + DoubleToString(risk, 2) + "), tanpa TP", true);
       Log("Alasan: " + reason, true);
+      if(re) reDir = 0;
       status = "Posisi dibuka";
    }
    else Log("Order gagal: " + trade.ResultRetcodeDescription());
