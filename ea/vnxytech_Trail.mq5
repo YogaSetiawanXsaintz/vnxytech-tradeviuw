@@ -7,7 +7,7 @@
 //| bebas risiko. Batas rugi harian dalam uang. Khusus akun DEMO.    |
 //+------------------------------------------------------------------+
 #property copyright "vnxytech"
-#property version   "1.00"
+#property version   "1.10"
 #property description "vnxytech XAU M1 Trailing - One step to the next step. Khusus akun demo."
 #include <Trade/Trade.mqh>
 
@@ -20,6 +20,9 @@ input double InpBeLock        = 0.20;     // Profit yang dikunci saat impas ($)
 input double InpTrailAtr      = 1.0;      // Jarak trailing = berapa kali ATR M1
 input double InpCutProfit     = 0;        // Tutup posisi saat profit mencapai ($), 0 = tanpa batas
 input int    InpGapBars       = 3;        // Jeda minimal antar entry (candle M1)
+input bool   InpFastMode      = false;    // MODE CEPAT: hanya indikator M1 (EMA 8/21/50, RSI, CHoCH/BOS, volume)
+input bool   InpFastUseH1     = false;    // Mode cepat: tetap wajib searah tren H1
+input double InpFastVolMult   = 1.2;      // Mode cepat: volume candle minimal x rata-rata 20 candle
 input bool   InpSessionOnly   = true;     // Hanya sesi London + New York (14:00-04:00 WIB)
 input bool   InpPush          = true;     // Kirim notifikasi ke aplikasi MT5 di HP
 input bool   InpAllowLive     = false;    // Izinkan akun LIVE (biarkan false)
@@ -122,6 +125,43 @@ int SmcDir(const MqlRates &v[], int n)
 }
 
 
+double EmaLast(const MqlRates &v[], int n, int k)
+{
+   double m = 2.0 / (k + 1), e = v[0].close;
+   for(int i = 1; i < n; i++) e = v[i].close * m + e * (1 - m);
+   return e;
+}
+string Ok(bool b) { return b ? "v" : "x"; }
+// MODE CEPAT: semua syarat dari M1 saja
+int FastSignal(const MqlRates &m1[], int n1, int t60, double &atr, string &why, string &reason)
+{
+   double e8 = EmaLast(m1, n1, 8), e21 = EmaLast(m1, n1, 21), e50 = EmaLast(m1, n1, 50), c = m1[n1 - 1].close;
+   double r = RsiLast(m1, n1, 14);
+   int ev = 0; { int K = 3, lastD = 0, lastB = -1; double sH = 0, sL = 0; bool hH = false, hL = false, uH = false, uL = false;
+      for(int i = 0; i < n1; i++) { int s0 = i - K;
+         if(s0 >= K) { bool isH = true, isL = true; for(int j = s0 - K; j <= s0 + K; j++) { if(m1[j].high > m1[s0].high) isH = false; if(m1[j].low < m1[s0].low) isL = false; }
+            if(isH) { sH = m1[s0].high; hH = true; uH = false; } if(isL) { sL = m1[s0].low; hL = true; uL = false; } }
+         if(hH && !uH && m1[i].close > sH) { lastD = 1; lastB = i; uH = true; }
+         if(hL && !uL && m1[i].close < sL) { lastD = -1; lastB = i; uL = true; } }
+      ev = (lastB >= n1 - 1 - 15) ? lastD : 0; }
+   double vs = 0; for(int i = n1 - 21; i < n1 - 1; i++) vs += (double)m1[i].tick_volume;
+   double vAvg = vs / 20.0, vNow = (double)m1[n1 - 1].tick_volume;
+   bool volOk = vAvg > 0 && vNow >= InpFastVolMult * vAvg;
+   atr = AtrLast(m1, n1, 14);
+   int emaDir = (c > e8 && e8 > e21 && e21 > e50) ? 1 : (c < e8 && e8 < e21 && e21 < e50) ? -1 : 0;
+   bool rsiB = r != EMPTY_VALUE && r >= 50 && r <= 75, rsiS = r != EMPTY_VALUE && r <= 50 && r >= 25;
+   reason = "CEPAT: EMA 8/21/50 " + Arrow(emaDir) + ", RSI " + (r == EMPTY_VALUE ? "-" : DoubleToString(r, 0)) +
+            ", BOS/CHoCH " + (ev == 0 ? "-" : Arrow(ev)) + ", volume " + DoubleToString(vAvg > 0 ? vNow / vAvg : 0, 1) + "x, H1 " + Arrow(t60);
+   MqlDateTime g; TimeToStruct(TimeGMT(), g);
+   if(InpSessionOnly && (g.hour < 7 || g.hour >= 21)) { why = "Di luar sesi London/NY"; return 0; }
+   int want = emaDir;
+   if(want == 0) { why = "Cepat: EMA belum berjajar (8/21/50)"; return 0; }
+   bool rsiOk = want > 0 ? rsiB : rsiS, evOk = ev == want, h1Ok = !InpFastUseH1 || t60 == want;
+   why = "Cepat " + (want > 0 ? "BUY" : "SELL") + ": EMA v RSI " + Ok(rsiOk) + " CHoCH " + Ok(evOk) + " Vol " + Ok(volOk) + (InpFastUseH1 ? " H1 " + Ok(h1Ok) : "");
+   if(!(rsiOk && evOk && volOk && h1Ok)) return 0;
+   return want;
+}
+
 //+------------------------------------------------------------------+
 //| Sinyal tren: 1 BUY, -1 SELL, 0 tidak ada                         |
 //+------------------------------------------------------------------+
@@ -132,6 +172,7 @@ int Signal(double &atr, string &why, string &reason)
    int n15 = CopyRates(_Symbol, PERIOD_M15, 1, 120, m15);
    int n60 = CopyRates(_Symbol, PERIOD_H1, 1, 120, h1);
    if(n1 < 80 || n15 < 55 || n60 < 55) { why = "Data candle belum cukup"; return 0; }
+   if(InpFastMode) return FastSignal(m1, n1, TrendOf(h1, n60), atr, why, reason);
    int    tr   = TrendOf(m1, n1);
    double r    = RsiLast(m1, n1, 14);
    double hist = MacdHist(m1, n1);
@@ -255,7 +296,7 @@ void Panel()
 {
    double start = GVGet("DSTART"), eq = AccountInfoDouble(ACCOUNT_EQUITY);
    int dir = 0; bool safe = true; int n = Scan(dir, safe);
-   string s = "vnxytech EA M1 TRAILING  |  One step to the next step\n";
+   string s = "vnxytech EA M1 TRAILING" + (InpFastMode ? " (MODE CEPAT)" : "") + "  |  One step to the next step\n";
    s += "Akun: " + (AccountInfoInteger(ACCOUNT_TRADE_MODE) == ACCOUNT_TRADE_MODE_DEMO ? "DEMO" : "LIVE") + "   Balance " + DoubleToString(AccountInfoDouble(ACCOUNT_BALANCE), 2) + "   Equity " + DoubleToString(eq, 2) + "\n";
    s += "Hari ini: " + (start > 0 ? DoubleToString(eq - start, 2) : "-") + " / batas -" + DoubleToString(InpDailyLossMoney, 2) + "   Entry hari ini " + (string)(int)GVGet("DN") +
         "   Posisi " + (string)n + "/" + (string)InpMaxPos + (n > 0 ? (dir > 0 ? " BUY" : " SELL") + (safe ? " (aman)" : "") : "") + "\n";
