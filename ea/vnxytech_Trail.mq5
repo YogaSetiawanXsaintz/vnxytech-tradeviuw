@@ -7,7 +7,7 @@
 //| bebas risiko. Batas rugi harian dalam uang. Khusus akun DEMO.    |
 //+------------------------------------------------------------------+
 #property copyright "vnxytech"
-#property version   "1.20"
+#property version   "1.30"
 #property description "vnxytech XAU M1 Trailing - One step to the next step. Khusus akun demo."
 #include <Trade/Trade.mqh>
 
@@ -27,6 +27,17 @@ input int    InpGapBars       = 3;        // Jeda minimal antar entry (candle M1
 input bool   InpFastMode      = false;    // MODE CEPAT: hanya indikator M1 (EMA 8/21/50, RSI, CHoCH/BOS, volume)
 input bool   InpFastUseH1     = false;    // Mode cepat: tetap wajib searah tren H1
 input double InpFastVolMult   = 1.2;      // Mode cepat: volume candle minimal x rata-rata 20 candle
+input string _menu_           = "---- MENU INDIKATOR MODE CEPAT (true = dipakai) ----"; // ----
+input bool   UseEMA           = true;     // [lama] EMA 8/21/50 berjajar
+input bool   UseRSI           = true;     // [lama] RSI 14 di zona (BUY 50-75, SELL 25-50)
+input bool   UseCHoCH         = true;     // [lama] CHoCH/BOS searah dalam 15 candle
+input bool   UseVolume        = true;     // [lama] Volume candle di atas rata-rata
+input bool   UseADX           = false;    // [baru] ADX 14: tren cukup kuat + DI searah
+input double AdxMin           = 20;       // [baru] ADX minimal
+input bool   UseSupertrend    = false;    // [baru] Supertrend (ATR 10 x 3) searah
+input bool   UseMACD          = false;    // [baru] MACD histogram searah
+input bool   UseVWAP          = false;    // [baru] Harga di atas/bawah VWAP harian
+input bool   UseHeikinAshi    = false;    // [baru] 2 candle Heikin Ashi terakhir searah
 input bool   InpSessionOnly   = true;     // Hanya sesi London + New York (14:00-04:00 WIB)
 input bool   InpPush          = true;     // Kirim notifikasi ke aplikasi MT5 di HP
 input bool   InpAllowLive     = false;    // Izinkan akun LIVE (biarkan false)
@@ -138,10 +149,57 @@ double EmaLast(const MqlRates &v[], int n, int k)
    return e;
 }
 string Ok(bool b) { return b ? "v" : "x"; }
-// MODE CEPAT: semua syarat dari M1 saja
+int hADX = INVALID_HANDLE;
+int SupertrendDir(const MqlRates &v[], int n)
+{
+   double atr = -1, fu = 0, fl = 0; int dir = 1;
+   for(int i = 1; i < n; i++)
+   {
+      double tr = MathMax(v[i].high - v[i].low, MathMax(MathAbs(v[i].high - v[i - 1].close), MathAbs(v[i].low - v[i - 1].close)));
+      atr = (atr < 0) ? tr : (atr * 9 + tr) / 10;
+      double mid = (v[i].high + v[i].low) / 2, bu = mid + 3 * atr, bl = mid - 3 * atr;
+      if(i == 1) { fu = bu; fl = bl; continue; }
+      fu = (bu < fu || v[i - 1].close > fu) ? bu : fu;
+      fl = (bl > fl || v[i - 1].close < fl) ? bl : fl;
+      if(dir > 0 && v[i].close < fl) dir = -1;
+      else if(dir < 0 && v[i].close > fu) dir = 1;
+   }
+   return dir;
+}
+int VwapDir(const MqlRates &v[], int n)
+{
+   MqlDateTime d0; TimeToStruct(v[n - 1].time, d0);
+   double pv = 0, vv = 0;
+   for(int i = n - 1; i >= 0; i--)
+   {
+      MqlDateTime d; TimeToStruct(v[i].time, d);
+      if(d.day != d0.day) break;
+      double tp = (v[i].high + v[i].low + v[i].close) / 3, vol = (double)MathMax(1, v[i].tick_volume);
+      pv += tp * vol; vv += vol;
+   }
+   if(vv <= 0) return 0;
+   double vw = pv / vv, c = v[n - 1].close;
+   return c > vw ? 1 : c < vw ? -1 : 0;
+}
+int HeikinDir(const MqlRates &v[], int n)
+{
+   double ho = (v[0].open + v[0].close) / 2, hc = (v[0].open + v[0].high + v[0].low + v[0].close) / 4, po = ho, pc = hc;
+   int d1 = 0, d2 = 0;
+   for(int i = 1; i < n; i++)
+   {
+      double o = (po + pc) / 2, c = (v[i].open + v[i].high + v[i].low + v[i].close) / 4;
+      d2 = d1; d1 = c > o ? 1 : c < o ? -1 : 0;
+      po = o; pc = c;
+   }
+   return (d1 == d2) ? d1 : 0;
+}
+// MODE CEPAT: indikator M1 yang dipilih di menu (semua yang true wajib searah)
 int FastSignal(const MqlRates &m1[], int n1, int t60, double &atr, string &why, string &reason)
 {
-   double e8 = EmaLast(m1, n1, 8), e21 = EmaLast(m1, n1, 21), e50 = EmaLast(m1, n1, 50), c = m1[n1 - 1].close;
+   atr = AtrLast(m1, n1, 14);
+   double c = m1[n1 - 1].close;
+   double e8 = EmaLast(m1, n1, 8), e21 = EmaLast(m1, n1, 21), e50 = EmaLast(m1, n1, 50);
+   int emaDir = (c > e8 && e8 > e21 && e21 > e50) ? 1 : (c < e8 && e8 < e21 && e21 < e50) ? -1 : 0;
    double r = RsiLast(m1, n1, 14);
    int ev = 0; { int K = 3, lastD = 0, lastB = -1; double sH = 0, sL = 0; bool hH = false, hL = false, uH = false, uL = false;
       for(int i = 0; i < n1; i++) { int s0 = i - K;
@@ -151,20 +209,39 @@ int FastSignal(const MqlRates &m1[], int n1, int t60, double &atr, string &why, 
          if(hL && !uL && m1[i].close < sL) { lastD = -1; lastB = i; uL = true; } }
       ev = (lastB >= n1 - 1 - 15) ? lastD : 0; }
    double vs = 0; for(int i = n1 - 21; i < n1 - 1; i++) vs += (double)m1[i].tick_volume;
-   double vAvg = vs / 20.0, vNow = (double)m1[n1 - 1].tick_volume;
-   bool volOk = vAvg > 0 && vNow >= InpFastVolMult * vAvg;
-   atr = AtrLast(m1, n1, 14);
-   int emaDir = (c > e8 && e8 > e21 && e21 > e50) ? 1 : (c < e8 && e8 < e21 && e21 < e50) ? -1 : 0;
-   bool rsiB = r != EMPTY_VALUE && r >= 50 && r <= 75, rsiS = r != EMPTY_VALUE && r <= 50 && r >= 25;
-   reason = "CEPAT: EMA 8/21/50 " + Arrow(emaDir) + ", RSI " + (r == EMPTY_VALUE ? "-" : DoubleToString(r, 0)) +
-            ", BOS/CHoCH " + (ev == 0 ? "-" : Arrow(ev)) + ", volume " + DoubleToString(vAvg > 0 ? vNow / vAvg : 0, 1) + "x, H1 " + Arrow(t60);
+   double vAvg = vs / 20.0, vr = vAvg > 0 ? (double)m1[n1 - 1].tick_volume / vAvg : 0;
+   double adx = 0, pdi = 0, mdi = 0; int adxDir = 0;
+   if(UseADX && hADX != INVALID_HANDLE)
+   {
+      double b0[1], b1[1], b2[1];
+      if(CopyBuffer(hADX, 0, 1, 1, b0) == 1 && CopyBuffer(hADX, 1, 1, 1, b1) == 1 && CopyBuffer(hADX, 2, 1, 1, b2) == 1)
+      { adx = b0[0]; pdi = b1[0]; mdi = b2[0]; adxDir = pdi > mdi ? 1 : pdi < mdi ? -1 : 0; }
+   }
+   int stDir = UseSupertrend ? SupertrendDir(m1, n1) : 0;
+   int mcDir = UseMACD ? (MacdHist(m1, n1) > 0 ? 1 : -1) : 0;
+   int vwDir = UseVWAP ? VwapDir(m1, n1) : 0;
+   int haDir = UseHeikinAshi ? HeikinDir(m1, n1) : 0;
+
+   // arah ditentukan oleh indikator arah pertama yang dipakai
+   int want = UseEMA ? emaDir : UseSupertrend ? stDir : UseADX ? adxDir : UseMACD ? mcDir : UseVWAP ? vwDir : UseHeikinAshi ? haDir : 0;
+   reason = "CEPAT:" + (UseEMA ? " EMA " + Arrow(emaDir) : "") + (UseRSI ? ", RSI " + (r == EMPTY_VALUE ? "-" : DoubleToString(r, 0)) : "") +
+            (UseCHoCH ? ", CHoCH " + (ev == 0 ? "-" : Arrow(ev)) : "") + (UseVolume ? ", vol " + DoubleToString(vr, 1) + "x" : "") +
+            (UseADX ? ", ADX " + DoubleToString(adx, 0) + " " + Arrow(adxDir) : "") + (UseSupertrend ? ", Supertrend " + Arrow(stDir) : "") +
+            (UseMACD ? ", MACD " + Arrow(mcDir) : "") + (UseVWAP ? ", VWAP " + Arrow(vwDir) : "") + (UseHeikinAshi ? ", HA " + Arrow(haDir) : "") +
+            ", H1 " + Arrow(t60);
    MqlDateTime g; TimeToStruct(TimeGMT(), g);
    if(InpSessionOnly && (g.hour < 7 || g.hour >= 21)) { why = "Di luar sesi London/NY"; return 0; }
-   int want = emaDir;
-   if(want == 0) { why = "Cepat: EMA belum berjajar (8/21/50)"; return 0; }
-   bool rsiOk = want > 0 ? rsiB : rsiS, evOk = ev == want, h1Ok = !InpFastUseH1 || t60 == want;
-   why = "Cepat " + (want > 0 ? "BUY" : "SELL") + ": EMA v RSI " + Ok(rsiOk) + " CHoCH " + Ok(evOk) + " Vol " + Ok(volOk) + (InpFastUseH1 ? " H1 " + Ok(h1Ok) : "");
-   if(!(rsiOk && evOk && volOk && h1Ok)) return 0;
+   if(want == 0) { why = "Cepat: arah belum jelas (indikator arah utama netral)"; return 0; }
+
+   bool okRSI = !UseRSI || (r != EMPTY_VALUE && (want > 0 ? (r >= 50 && r <= 75) : (r <= 50 && r >= 25)));
+   bool okEMA = !UseEMA || emaDir == want, okCH = !UseCHoCH || ev == want, okVol = !UseVolume || vr >= InpFastVolMult;
+   bool okADX = !UseADX || (adx >= AdxMin && adxDir == want), okST = !UseSupertrend || stDir == want, okMC = !UseMACD || mcDir == want;
+   bool okVW = !UseVWAP || vwDir == want, okHA = !UseHeikinAshi || haDir == want, okH1 = !InpFastUseH1 || t60 == want;
+   why = "Cepat " + (want > 0 ? "BUY" : "SELL") + ":" + (UseEMA ? " EMA " + Ok(okEMA) : "") + (UseRSI ? " RSI " + Ok(okRSI) : "") +
+         (UseCHoCH ? " CHoCH " + Ok(okCH) : "") + (UseVolume ? " Vol " + Ok(okVol) : "") + (UseADX ? " ADX " + Ok(okADX) : "") +
+         (UseSupertrend ? " ST " + Ok(okST) : "") + (UseMACD ? " MACD " + Ok(okMC) : "") + (UseVWAP ? " VWAP " + Ok(okVW) : "") +
+         (UseHeikinAshi ? " HA " + Ok(okHA) : "") + (InpFastUseH1 ? " H1 " + Ok(okH1) : "");
+   if(!(okEMA && okRSI && okCH && okVol && okADX && okST && okMC && okVW && okHA && okH1)) return 0;
    return want;
 }
 
@@ -174,7 +251,7 @@ int FastSignal(const MqlRates &m1[], int n1, int t60, double &atr, string &why, 
 int Signal(double &atr, string &why, string &reason)
 {
    MqlRates m1[], m15[], h1[];
-   int n1  = CopyRates(_Symbol, PERIOD_M1, 1, 300, m1);
+   int n1  = CopyRates(_Symbol, PERIOD_M1, 1, 600, m1);
    int n15 = CopyRates(_Symbol, PERIOD_M15, 1, 120, m15);
    int n60 = CopyRates(_Symbol, PERIOD_H1, 1, 120, h1);
    if(n1 < 80 || n15 < 55 || n60 < 55) { why = "Data candle belum cukup"; return 0; }
@@ -339,6 +416,7 @@ int OnInit()
       Alert("vnxytech EA: akun ini BUKAN demo. EA dikunci untuk akun demo, jadi tidak dijalankan.");
       return INIT_FAILED;
    }
+   if(UseADX) hADX = iADX(_Symbol, PERIOD_M1, 14);
    trade.SetExpertMagicNumber(InpMagic);
    trade.SetDeviationInPoints(50);
    trade.SetTypeFillingBySymbol(_Symbol);
@@ -350,7 +428,7 @@ int OnInit()
    DayStart(); Panel();
    return INIT_SUCCEEDED;
 }
-void OnDeinit(const int reason) { EventKillTimer(); Comment(""); }
+void OnDeinit(const int reason) { EventKillTimer(); Comment(""); if(hADX != INVALID_HANDLE) IndicatorRelease(hADX); }
 void OnTimer() { Panel(); }
 
 void OnTradeTransaction(const MqlTradeTransaction &t, const MqlTradeRequest &rq, const MqlTradeResult &rs)
