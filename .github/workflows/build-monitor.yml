@@ -1,0 +1,67 @@
+name: Build Monitor APK
+
+# Setiap perubahan di folder monitor-app = APK vnxytech Monitor baru.
+# Rilisnya bertag monitor-v1.0.N dan TIDAK dijadikan "latest", supaya aplikasi
+# vnxytech utama tetap membaca rilisnya sendiri.
+on:
+  push:
+    branches: [main]
+    paths: ['monitor-app/**', '.github/workflows/build-monitor.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-monitor
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Cek secrets tanda tangan
+        env:
+          KS: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KP: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          if [ -z "$KS" ] || [ -z "$KP" ]; then echo "::error::Secret keystore belum diisi"; exit 1; fi
+          echo "$KS" | base64 -d > monitor-app/android/release.jks
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.14.3'
+
+      - name: Build APK rilis
+        working-directory: monitor-app/android
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          VERSION_CODE: ${{ github.run_number }}
+          UPDATE_REPO: ${{ github.repository }}
+        run: gradle assembleRelease --no-daemon --stacktrace
+
+      - name: Siapkan file
+        run: |
+          cp monitor-app/android/app/build/outputs/apk/release/app-release.apk vnxy-monitor.apk
+          rm -f monitor-app/android/release.jks
+
+      - name: Catatan rilis
+        env:
+          MSG: ${{ github.event.head_commit.message }}
+        run: printf '%s\n' "${MSG:-Build manual}" > notes.txt
+
+      - name: Terbitkan rilis
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: monitor-v1.0.${{ github.run_number }}
+          name: vnxytech Monitor v1.0.${{ github.run_number }}
+          body_path: notes.txt
+          files: vnxy-monitor.apk
+          make_latest: false

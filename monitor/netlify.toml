@@ -1,0 +1,6 @@
+[build]
+  command = "echo 'vnxytech monitor'"
+  publish = "public"
+
+[functions]
+  directory = "netlify/functions"

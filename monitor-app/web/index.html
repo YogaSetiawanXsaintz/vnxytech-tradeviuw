@@ -1,0 +1,248 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>vnxytech Monitor</title>
+<style>
+:root{--bg:#000;--line:#0F3A1E;--soft:#04160B;--g:#00E04B;--r:#FF5C7A;--y:#F2C94C;--t:#D8FFE4;--m:#7FB892;--t2:#B8F5C9}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--t);font-family:"JetBrains Mono",ui-monospace,Menlo,Consolas,monospace;-webkit-tap-highlight-color:transparent}
+button{font-family:inherit;cursor:pointer}
+.wrap{max-width:520px;margin:0 auto;min-height:100vh;display:flex;flex-direction:column}
+.top{padding:18px 16px 10px;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--bg);z-index:5}
+.row{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.brand{font-size:16px;font-weight:700;color:var(--g)}
+.muted{color:var(--m)}.s11{font-size:11px}.s12{font-size:12px}
+.icon{width:44px;height:44px;border-radius:10px;border:1px solid var(--line);background:var(--soft);color:var(--g);display:flex;align-items:center;justify-content:center}
+.pills{display:grid;grid-template-columns:repeat(auto-fit,minmax(90px,1fr));gap:6px;margin-top:10px}
+.pill{min-height:46px;border-radius:8px;border:1px solid var(--line);background:#000;color:var(--t2);font-size:12px;font-weight:700;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:4px}
+.pill.on{border-color:var(--g);background:var(--soft);color:var(--g)}
+.pill small{font-size:11px;font-weight:500}
+.main{flex:1;padding:12px 16px 28px;display:flex;flex-direction:column;gap:12px}
+.box{border:1px solid var(--line);border-radius:10px;padding:12px}
+.kv{display:flex;justify-content:space-between;gap:10px;font-size:12px;padding:3px 0}
+.kv span:last-child{text-align:right}
+.sig{color:var(--t2);background:var(--soft);border-radius:6px;padding:6px 8px;margin-top:6px;font-size:12px;word-break:break-word}
+.sec{font-size:11px;color:var(--m);margin:2px 0 -4px}
+.tbl{border:1px solid var(--line);border-radius:10px;overflow:hidden;font-size:11px}
+.tr{display:grid;grid-template-columns:1.1fr 1fr 1fr 1fr;gap:4px;padding:9px 10px}
+.th{background:var(--soft);color:var(--m)}
+.btn{min-height:52px;border-radius:10px;font-size:14px;font-weight:700;width:100%;border:1px solid}
+.bars{height:70px;display:flex;align-items:flex-end;gap:6px;margin-top:8px}
+.bar{flex:1;border-radius:3px;min-height:4px;position:relative}
+.days{display:flex;gap:6px}.days span{flex:1;text-align:center;font-size:10px;color:var(--m)}
+.log{font-size:11px;line-height:1.8;word-break:break-word}
+.field{display:flex;flex-direction:column;gap:6px;font-size:12px;color:var(--m)}
+.field input{min-height:46px;border-radius:8px;border:1px solid var(--line);background:var(--soft);color:var(--t);font:inherit;font-size:14px;padding:0 12px}
+.field input:focus{outline:2px solid var(--g);outline-offset:1px}
+.warn{border:1px solid var(--y);color:var(--y);border-radius:10px;padding:10px 12px;font-size:12px}
+.err{border-color:var(--r);color:var(--r)}
+.toggle{width:56px;height:32px;border-radius:16px;border:none;position:relative;flex:none}
+.toggle i{position:absolute;top:4px;width:24px;height:24px;border-radius:50%;background:#000;transition:left .15s}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--soft);border:1px solid var(--g);color:var(--g);padding:10px 14px;border-radius:10px;font-size:12px;z-index:20;max-width:90vw;display:none}
+.upd{border:1px solid var(--g);border-radius:10px;padding:12px;display:flex;flex-direction:column;gap:8px}
+.empty{font-size:12px;color:var(--m);border:1px dashed var(--line);border-radius:10px;padding:12px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top">
+    <div class="row">
+      <div class="brand">&gt; vnxytech_monitor</div>
+      <div class="row" style="gap:10px">
+        <span id="ping" class="s11 muted"></span>
+        <button type="button" class="icon" id="gear" aria-label="Pengaturan">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
+        </button>
+      </div>
+    </div>
+    <div class="pills" id="pills"></div>
+  </div>
+  <div class="main" id="main"></div>
+</div>
+<div class="toast" id="toast"></div>
+<script>
+(function(){
+  var AND = window.Android, $ = function(id){ return document.getElementById(id); };
+  var S = { url:'', key:'', accounts:[], sel:'', events:[], last:0, err:'', loading:false, armed:'', view:'main', at:0, upd:null, watch:false, sent:{} };
+  var G='#00E04B', R='#FF5C7A', Y='#F2C94C';
+
+  function pref(k, v){ if (v === undefined) { try { return AND && AND.getPref ? AND.getPref(k) : (localStorage.getItem('mon_'+k) || ''); } catch(e){ return ''; } }
+    try { if (AND && AND.setPref) AND.setPref(k, v); else localStorage.setItem('mon_'+k, v); } catch(e){} }
+  function esc(s){ return String(s == null ? '' : s).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
+  function money(v){ v = +v || 0; return (v < 0 ? '-' : '') + Math.abs(v).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2}); }
+  function sgn(v){ v = +v || 0; return (v >= 0 ? '+' : '') + v.toFixed(2); }
+  function price(v){ return (+v || 0).toFixed(2); }
+  function toast(m){ var t = $('toast'); t.textContent = m; t.style.display = 'block'; clearTimeout(toast.h); toast.h = setTimeout(function(){ t.style.display = 'none'; }, 3200); }
+
+  var pend = {}, rid = 0;
+  window.vnxyHttp = function(id, ok, body){ var p = pend[id]; if (!p) return; delete pend[id]; ok ? p.res(body) : p.rej(new Error(body)); };
+  window.vnxyStatus = function(m){ toast(m); };
+  window.vnxyUpdate = function(info){ S.upd = info; if (!info && S.manualUpd) toast('Aplikasi sudah versi terbaru'); S.manualUpd = false; render(); };
+  function req(method, path, body){
+    var url = S.url.replace(/\/+$/,'') + '/api/' + path, h = { 'x-key': S.key };
+    if (AND && AND.httpRequest) return new Promise(function(res, rej){ var id = 'm' + (++rid); pend[id] = { res:res, rej:rej }; AND.httpRequest(method, url, JSON.stringify(h), body ? JSON.stringify(body) : '', id);
+      setTimeout(function(){ if (pend[id]) { delete pend[id]; rej(new Error('Waktu habis')); } }, 35000); });
+    return fetch(url, { method: method, headers: Object.assign({ 'Content-Type':'application/json' }, h), body: body ? JSON.stringify(body) : undefined }).then(function(r){ return r.text(); });
+  }
+  function getJ(method, path, body){ return req(method, path, body).then(function(t){ var j; try { j = JSON.parse(t); } catch(e) { throw new Error('Balasan server bukan JSON. Cek alamat server.'); } if (j.error) throw new Error(j.error); return j; }); }
+
+  function refresh(){
+    if (!S.url || !S.key || S.loading) return;
+    S.loading = true;
+    Promise.all([getJ('GET','accounts'), getJ('GET','events?since=0')]).then(function(r){
+      S.accounts = r[0].accounts || []; S.events = (r[1].events || []).slice().reverse(); S.err = ''; S.at = Date.now();
+      if (!S.accounts.some(function(a){ return a.login === S.sel; })) S.sel = S.accounts.length ? S.accounts[0].login : '';
+    }).catch(function(e){ S.err = e.message; }).then(function(){ S.loading = false; render(); });
+  }
+
+  function acc(){ for (var i = 0; i < S.accounts.length; i++) if (S.accounts[i].login === S.sel) return S.accounts[i]; return null; }
+  function label(a){ return a.acc && a.acc.name ? a.acc.name : a.login; }
+
+  function renderPills(){
+    var el = $('pills');
+    if (S.view !== 'main' || !S.accounts.length) { el.innerHTML = ''; return; }
+    el.innerHTML = S.accounts.map(function(a){
+      var pl = a.ea ? a.ea.dayPL : 0, off = a.age > 120;
+      return '<button type="button" class="pill' + (a.login === S.sel ? ' on' : '') + '" data-sel="' + esc(a.login) + '"><span>' + esc(label(a)) + (off ? ' ·off' : '') + '</span><small style="color:' + (pl >= 0 ? G : R) + '">' + sgn(pl) + '</small></button>';
+    }).join('');
+  }
+
+  function viewSetup(){
+    return '<div class="box" style="display:flex;flex-direction:column;gap:12px">' +
+      '<div style="font-size:14px;font-weight:700;color:' + G + '">// sambungkan server monitor</div>' +
+      '<div class="s12 muted">Isi alamat situs Netlify monitor Anda dan kunci MONITOR_KEY yang sama dengan di EA.</div>' +
+      '<label class="field">alamat server<input id="fUrl" type="url" inputmode="url" autocomplete="off" placeholder="https://nama-monitor.netlify.app" value="' + esc(S.url) + '"></label>' +
+      '<label class="field">kunci monitor<input id="fKey" type="password" autocomplete="off" placeholder="MONITOR_KEY" value="' + esc(S.key) + '"></label>' +
+      '<div id="fErr" class="s12" style="color:' + R + '">' + esc(S.err) + '</div>' +
+      '<button type="button" class="btn" id="connect" style="border-color:' + G + ';background:' + S_soft() + ';color:' + G + '">[ SAMBUNGKAN ]</button>' +
+      (S.accounts.length || S.at ? '<button type="button" class="btn" id="cancelSet" style="border-color:#2a4a34;background:#000;color:#B8F5C9">batal</button>' : '') +
+      '</div>' + viewSettingsExtra();
+  }
+  function S_soft(){ return '#04160B'; }
+  function viewSettingsExtra(){
+    var on = S.watch;
+    return '<div class="box"><div class="row"><div><div class="s12" style="font-weight:700">notifikasi latar belakang</div><div class="s11 muted">entry, posisi tutup, target, batas rugi (cek tiap menit)</div></div>' +
+      '<button type="button" class="toggle" id="watch" aria-pressed="' + on + '" aria-label="Notifikasi latar belakang" style="background:' + (on ? G : '#2a4a34') + '"><i style="left:' + (on ? '28px' : '4px') + '"></i></button></div></div>' +
+      '<div class="box"><div class="row"><div class="s12">versi <b>' + esc(AND && AND.getVersionName ? AND.getVersionName() : 'web') + '</b></div>' +
+      '<button type="button" id="chkUpd" style="min-height:44px;border-radius:8px;border:1px solid var(--line);background:#000;color:var(--g);padding:0 12px;font-size:12px">cek update</button></div></div>' +
+      (S.accounts.length ? '<div class="box"><div class="s12 muted" style="margin-bottom:8px">hapus akun dari daftar (kalau sudah tidak dipakai)</div>' +
+        S.accounts.map(function(a){ return '<div class="row" style="padding:4px 0"><span class="s12">' + esc(label(a)) + ' · ' + esc(a.login) + '</span><button type="button" data-forget="' + esc(a.login) + '" style="min-height:40px;border-radius:8px;border:1px solid ' + R + ';background:#000;color:' + R + ';padding:0 10px;font-size:11px">hapus</button></div>'; }).join('') + '</div>' : '');
+  }
+
+  function viewMain(){
+    var h = '';
+    if (S.upd) h += '<div class="upd"><div class="s12"><b style="color:' + G + '">update ' + esc(S.upd.version) + ' tersedia</b></div><div class="s11 muted">' + esc(S.upd.notes || '').slice(0, 200) + '</div><button type="button" class="btn" id="doUpd" style="min-height:46px;border-color:' + G + ';background:#04160B;color:' + G + '">[ UNDUH &amp; PASANG ]</button></div>';
+    if (S.err) h += '<div class="warn err">' + esc(S.err) + '</div>';
+    var a = acc();
+    if (!a) return h + '<div class="empty">' + (S.loading ? 'memuat…' : 'Belum ada akun yang mengirim data. Pastikan EA versi 1.50 terpasang, alamat server &amp; kunci monitor sudah diisi di Inputs, dan alamat server diizinkan di Tools › Options › Expert Advisors › Allow WebRequest.') + '</div>';
+    var ea = a.ea || {}, ac = a.acc || {}, off = a.age > 120, pend = a.pendingCmd;
+    var st = off ? ['OFFLINE ' + Math.round(a.age / 60) + ' mnt', R] : !ea.algo ? ['ALGO TRADING MATI', R] : ea.paused ? ['DIJEDA', Y] : ea.halted == 1 ? ['BATAS RUGI, BERHENTI', R] : ea.halted == 2 ? ['TARGET TERCAPAI', G] : ['AKTIF', G];
+    if (off) h += '<div class="warn">Data akun ini tidak diperbarui ' + Math.round(a.age / 60) + ' menit. Cek laptop/MT5 masih menyala dan internet tersambung.</div>';
+    h += '<div class="box">' +
+      kv('akun', esc(label(a)) + ' · ' + esc(a.login) + (ac.live ? ' <b style="color:' + Y + '">LIVE</b>' : ' <span class="muted">DEMO</span>')) +
+      kv('broker', esc(ac.broker || '-')) +
+      kv('balance', money(ac.balance) + ' ' + esc(ac.currency || '')) +
+      kv('equity', money(ac.equity)) +
+      kv('hari_ini', '<span style="color:' + ((ea.dayPL || 0) >= 0 ? G : R) + '">' + sgn(ea.dayPL) + '</span> <span class="muted">[-' + (+ea.limit || 0) + ' / +' + (+ea.target || 0) + ']</span>') +
+      kv('entry', String(ea.entries || 0) + ' hari ini · mode ' + esc(ea.mode || '-') + ' · v' + esc(ea.ver || '?')) +
+      kv('status', '<b style="color:' + st[1] + '">' + st[0] + '</b>') +
+      '<div class="sig">' + esc(ea.status || '-') + '</div></div>';
+
+    h += '<div class="sec">// posisi EA</div>';
+    var pos = a.pos || [];
+    if (!pos.length) h += '<div class="empty">tidak ada posisi terbuka</div>';
+    else h += '<div class="tbl"><div class="tr th"><span>tipe</span><span>entry</span><span>sl</span><span style="text-align:right">p/l</span></div>' +
+      pos.map(function(p){ var d = p.type === 'BUY' ? 1 : -1, lock = p.sl > 0 ? (p.sl - p.open) * d * 100 * p.vol : null;
+        return '<div class="tr"><span style="color:' + (d > 0 ? G : R) + '">' + p.type + ' ' + (+p.vol).toFixed(2).replace(/^0/, '') + '</span><span>' + price(p.open) + '</span><span>' + (p.sl ? price(p.sl) : '-') + '</span><span style="text-align:right;color:' + (p.profit >= 0 ? G : R) + '">' + sgn(p.profit) + '</span></div>' +
+          '<div class="s11 muted" style="padding:0 10px 9px">sekarang ' + price(p.cur) + ' · ' + (p.safe ? '<span style="color:' + G + '">aman, terkunci ' + sgn(lock) + '</span>' : 'SL darurat, risiko ' + sgn(lock)) + '</div>'; }).join('') + '</div>';
+
+    h += '<div class="sec">// kontrol</div>';
+    var paused = ea.paused || pend === 'pause';
+    var pl = pend ? 'perintah "' + pend + '" terkirim, menunggu EA (±30 dtk)…' : '';
+    h += '<button type="button" class="btn" id="pause" style="min-height:56px;font-size:15px;border-color:' + (paused ? G : Y) + ';background:' + (paused ? '#04160B' : '#1A1405') + ';color:' + (paused ? G : Y) + '">' + (paused ? '[ ▶ LANJUTKAN EA ]' : '[ ❚❚ JEDA EA ]') + '</button>';
+    var armed = S.armed === a.login;
+    h += '<button type="button" class="btn" id="closeAll" style="border-color:' + R + ';background:' + (armed ? R : '#000') + ';color:' + (armed ? '#000' : R) + '">' + (armed ? 'ketuk lagi untuk TUTUP SEMUA' : 'tutup semua posisi EA') + '</button>';
+    if (pl) h += '<div class="s11" style="color:' + Y + '">' + esc(pl) + '</div>';
+    h += '<div class="s11 muted">Jeda = EA berhenti entry baru, posisi yang ada tetap dikelola (impas &amp; trailing).</div>';
+
+    var sx = a.stats;
+    h += '<div class="sec">// statistik 7 hari</div><div class="box">';
+    if (!sx) h += '<div class="s12 muted">belum ada data statistik</div>';
+    else {
+      var w = sx.week || {}, t = sx.today || {}, days = sx.days || [], mx = Math.max.apply(null, days.map(function(d){ return Math.abs(d.net); }).concat([0.01]));
+      h += '<div class="row s12"><span>net <b style="color:' + ((w.net || 0) >= 0 ? G : R) + '">' + sgn(w.net) + '</b></span><span>trade ' + (w.n || 0) + '</span><span>win ' + (w.n ? Math.round(w.w / w.n * 100) : 0) + '%</span></div>' +
+        '<div class="row s11 muted" style="margin-top:4px"><span>hari ini ' + sgn(t.net) + ' · ' + (t.n || 0) + ' trade · win ' + (t.n ? Math.round(t.w / t.n * 100) : 0) + '%</span><span>termasuk komisi</span></div>' +
+        '<div class="bars">' + days.map(function(d){ return '<div class="bar" title="' + esc(d.d + ' ' + sgn(d.net)) + '" style="height:' + Math.max(4, Math.round(Math.abs(d.net) / mx * 70)) + 'px;background:' + (d.net >= 0 ? G : R) + '"></div>'; }).join('') + '</div>' +
+        '<div class="days">' + days.map(function(d){ return '<span>' + esc(String(d.d).slice(0, 2)) + '</span>'; }).join('') + '</div>';
+    }
+    h += '</div>';
+
+    var evs = S.events.filter(function(e){ return e.login === a.login; }).slice(0, 12);
+    h += '<div class="sec">// notifikasi</div><div class="box log">' + (evs.length ? evs.map(function(e){
+      var c = e.kind === 'close' ? (/[: ]-\d/.test(e.text) ? R : G) : e.kind === 'open' ? Y : e.kind === 'limit' ? R : e.kind === 'target' || e.kind === 'safe' ? G : '#B8F5C9';
+      var tm = new Date(e.t); return '<div><span class="muted">' + ('0' + tm.getHours()).slice(-2) + ':' + ('0' + tm.getMinutes()).slice(-2) + '</span> <span style="color:' + c + '">' + esc(e.text) + '</span></div>'; }).join('') :
+      (a.logs || []).map(function(l){ return '<div class="muted">' + esc(l) + '</div>'; }).join('') || '<span class="muted">belum ada aktivitas</span>') + '</div>';
+    return h;
+  }
+  function kv(k, v){ return '<div class="kv"><span class="muted">' + k + '</span><span>' + v + '</span></div>'; }
+
+  function render(){
+    var typing = document.activeElement && document.activeElement.tagName === 'INPUT';
+    if (typing && S.view === 'setup') return;
+    $('ping').textContent = S.at ? (S.loading ? 'memuat…' : Math.round((Date.now() - S.at) / 1000) + 's lalu') : '';
+    renderPills();
+    $('main').innerHTML = S.view === 'setup' ? viewSetup() : viewMain();
+  }
+
+  function sendCmd(cmd){
+    var a = acc(); if (!a) return;
+    getJ('POST', 'cmd', { login: a.login, cmd: cmd }).then(function(){ a.pendingCmd = cmd; toast('Perintah terkirim ke ' + label(a)); render(); setTimeout(refresh, 4000); })
+      .catch(function(e){ toast(e.message); });
+  }
+
+  document.addEventListener('click', function(ev){
+    var b = ev.target.closest('button'); if (!b) return;
+    if (b.dataset.sel) { S.sel = b.dataset.sel; S.armed = ''; render(); window.scrollTo(0, 0); return; }
+    if (b.dataset.forget) { var lg = b.dataset.forget; getJ('POST', 'forget', { login: lg }).then(function(){ toast('Akun dihapus dari daftar'); refresh(); }).catch(function(e){ toast(e.message); }); return; }
+    switch (b.id) {
+      case 'gear': S.view = S.view === 'setup' ? 'main' : 'setup'; S.err = ''; render(); break;
+      case 'cancelSet': S.view = 'main'; render(); break;
+      case 'connect':
+        var u = ($('fUrl').value || '').trim(), k = ($('fKey').value || '').trim();
+        if (u && !/^https:\/\//.test(u)) u = 'https://' + u.replace(/^http:\/\//, '');
+        if (!u || !k) { $('fErr').textContent = 'Isi alamat server dan kunci monitor.'; return; }
+        S.url = u; S.key = k; pref('url', u); pref('key', k); pref('lastEv', '0');
+        b.textContent = 'menyambungkan…';
+        getJ('GET', 'accounts').then(function(){ S.view = 'main'; S.err = ''; document.activeElement.blur(); toast('Tersambung'); refresh(); })
+          .catch(function(e){ S.err = e.message; document.activeElement.blur(); render(); });
+        break;
+      case 'watch':
+        S.watch = !S.watch; pref('watch', S.watch ? '1' : '');
+        if (AND && AND.requestNotify) AND.requestNotify();
+        if (AND) S.watch ? AND.startWatch() : AND.stopWatch();
+        toast(S.watch ? 'Notifikasi latar belakang menyala' : 'Notifikasi latar belakang mati'); render(); break;
+      case 'chkUpd': S.manualUpd = true; if (AND && AND.checkUpdate) AND.checkUpdate(true); else toast('Cek update hanya di aplikasi'); break;
+      case 'doUpd': if (AND && S.upd) AND.downloadUpdate(S.upd.url, S.upd.version); break;
+      case 'pause': var a = acc(); if (a) sendCmd((a.ea && a.ea.paused) || a.pendingCmd === 'pause' ? 'resume' : 'pause'); break;
+      case 'closeAll':
+        var a2 = acc(); if (!a2) return;
+        if (S.armed !== a2.login) { S.armed = a2.login; render(); setTimeout(function(){ if (S.armed === a2.login) { S.armed = ''; render(); } }, 4000); }
+        else { S.armed = ''; sendCmd('closeall'); }
+        break;
+    }
+  });
+
+  S.url = pref('url'); S.key = pref('key'); S.watch = pref('watch') === '1';
+  if (AND && AND.setBarColor) AND.setBarColor('#000000', false);
+  if (!S.url || !S.key) S.view = 'setup';
+  render(); refresh();
+  if (S.watch && AND && AND.startWatch) AND.startWatch();
+  setInterval(function(){ if (document.visibilityState !== 'hidden') refresh(); }, 15000);
+  setInterval(function(){ if (S.view === 'main' && !(document.activeElement && document.activeElement.tagName === 'INPUT')) $('ping').textContent = S.at ? Math.round((Date.now() - S.at) / 1000) + 's lalu' : ''; }, 1000);
+  setTimeout(function(){ if (AND && AND.checkUpdate) AND.checkUpdate(false); }, 2500);
+})();
+</script>
+</body>
+</html>

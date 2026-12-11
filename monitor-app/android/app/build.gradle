@@ -1,0 +1,50 @@
+plugins {
+    id 'com.android.application'
+}
+
+// Diisi otomatis oleh GitHub Actions; nilai bawaan untuk build lokal.
+def buildNum = (System.getenv('VERSION_CODE') ?: '1').toInteger()
+def updateRepo = System.getenv('UPDATE_REPO') ?: ''
+def ksPass = System.getenv('KEYSTORE_PASSWORD')
+
+android {
+    namespace 'tech.vnxy.monitor'
+    compileSdk 35
+
+    defaultConfig {
+        applicationId 'tech.vnxy.monitor'
+        minSdk 24
+        targetSdk 35
+        versionCode buildNum
+        versionName "1.0.${buildNum}"
+        buildConfigField 'String', 'UPDATE_REPO', "\"${updateRepo}\""
+    }
+
+    buildFeatures { buildConfig true }
+
+    signingConfigs {
+        release {
+            storeFile file('../release.jks')
+            storePassword ksPass
+            keyAlias 'vnxytech'
+            keyPassword ksPass
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig ksPass ? signingConfigs.release : signingConfigs.debug
+        }
+    }
+
+    // Web app (folder /web di root repo) dikemas sebagai assets APK.
+    sourceSets {
+        main { assets.srcDirs = ['../../web'] }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}

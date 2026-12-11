@@ -7,7 +7,7 @@
 //| bebas risiko. Batas rugi harian dalam uang. Khusus akun DEMO.    |
 //+------------------------------------------------------------------+
 #property copyright "vnxytech"
-#property version   "1.40"
+#property version   "1.50"
 #property description "vnxytech XAU M1 Trailing - One step to the next step. Khusus akun demo."
 #include <Trade/Trade.mqh>
 
@@ -46,6 +46,11 @@ input bool   InpSessionOnly   = true;     // Hanya sesi London + New York (14:00
 input bool   InpPush          = true;     // Kirim notifikasi ke aplikasi MT5 di HP
 input bool   InpAllowLive     = false;    // Izinkan akun LIVE (biarkan false)
 input long   InpMagic         = 20261211; // Magic number
+input string _mon_            = "---- MONITOR HP (aplikasi vnxytech Monitor) ----"; // ----
+input string InpMonUrl        = "";       // Alamat server monitor, mis. https://nama.netlify.app (kosong = mati)
+input string InpMonKey        = "";       // Kunci monitor (MONITOR_KEY di Netlify)
+input string InpMonName       = "HP1";    // Nama akun di aplikasi (mis. HP1, HP2, HP3)
+input int    InpMonEvery      = 30;       // Kirim data tiap berapa detik
 
 CTrade   trade;
 datetime lastBar = 0, lastEntryBar = 0;
@@ -54,16 +59,32 @@ int      reDir   = 0;
 datetime reUntil = 0;
 string   status  = "Mulai...";
 string   logs[8];
+string   evq[];
+datetime lastPush = 0;
+string   monErr = "";
 
 string GVN(string k)                 { return "VNXT_" + (string)InpMagic + "_" + k; }
 double GVGet(string k, double d = 0) { return GlobalVariableCheck(GVN(k)) ? GlobalVariableGet(GVN(k)) : d; }
 void   GVSet(string k, double v)     { GlobalVariableSet(GVN(k), v); }
+string J(string s)
+{
+   StringReplace(s, "\\", "\\\\"); StringReplace(s, "\"", "\\\""); StringReplace(s, "\n", " "); StringReplace(s, "\r", " ");
+   return s;
+}
+string D2(double v) { return DoubleToString(v, 2); }
 void Log(string s, bool push = false)
 {
    Print("vnxytech trail: ", s);
    for(int i = 7; i > 0; i--) logs[i] = logs[i - 1];
    logs[0] = TimeToString(TimeLocal(), TIME_MINUTES) + "  " + s;
    if(push && InpPush) SendNotification("vnxytech: " + s);
+   if(push && StringLen(InpMonUrl) > 0)
+   {
+      string k = StringFind(s, "BUY ") == 0 || StringFind(s, "SELL ") == 0 ? "open" : StringFind(s, "Posisi ditutup") == 0 ? "close" :
+                 StringFind(s, "Posisi aman") == 0 ? "safe" : StringFind(s, "TARGET") == 0 ? "target" : StringFind(s, "Batas rugi") == 0 ? "limit" : "info";
+      int n = ArraySize(evq);
+      if(n < 30) { ArrayResize(evq, n + 1); evq[n] = "{\"kind\":\"" + k + "\",\"text\":\"" + J(InpMonName + ": " + s) + "\"}"; }
+   }
 }
 string Px(double v) { return DoubleToString(v, _Digits); }
 string Arrow(int x) { return x > 0 ? "naik" : x < 0 ? "turun" : "netral"; }
@@ -439,7 +460,88 @@ int OnInit()
    return INIT_SUCCEEDED;
 }
 void OnDeinit(const int reason) { EventKillTimer(); Comment(""); if(hADX != INVALID_HANDLE) IndicatorRelease(hADX); }
-void OnTimer() { Panel(); }
+void OnTimer()
+{
+   Panel();
+   if(StringLen(InpMonUrl) > 0 && TimeLocal() - lastPush >= MathMax(10, InpMonEvery)) { lastPush = TimeLocal(); MonPush(); }
+}
+
+// ---------- Monitor HP ----------
+string StatsJson()
+{
+   datetime now = TimeCurrent(), from = now - 8 * 86400;
+   if(!HistorySelect(from, now)) return "null";
+   double dNet[7], dN[7], dW[7];
+   ArrayInitialize(dNet, 0); ArrayInitialize(dN, 0); ArrayInitialize(dW, 0);
+   long g = (long)TimeGMT(), today = g - g % 86400, off = (long)now - g;
+   for(int i = HistoryDealsTotal() - 1; i >= 0; i--)
+   {
+      ulong d = HistoryDealGetTicket(i);
+      if(d == 0 || HistoryDealGetInteger(d, DEAL_MAGIC) != InpMagic) continue;
+      long t = (long)HistoryDealGetInteger(d, DEAL_TIME) - off;
+      int idx = (int)((today - (t - t % 86400)) / 86400);
+      if(idx < 0 || idx > 6) continue;
+      double v = HistoryDealGetDouble(d, DEAL_PROFIT) + HistoryDealGetDouble(d, DEAL_SWAP) + HistoryDealGetDouble(d, DEAL_COMMISSION);
+      dNet[idx] += v;
+      long e = HistoryDealGetInteger(d, DEAL_ENTRY);
+      if(e == DEAL_ENTRY_OUT || e == DEAL_ENTRY_OUT_BY) { dN[idx]++; if(HistoryDealGetDouble(d, DEAL_PROFIT) > 0) dW[idx]++; }
+   }
+   string days = ""; double wNet = 0, wN = 0, wW = 0;
+   for(int i = 6; i >= 0; i--)
+   {
+      wNet += dNet[i]; wN += dN[i]; wW += dW[i];
+      MqlDateTime m; TimeToStruct((datetime)(today - i * 86400), m);
+      days += (i < 6 ? "," : "") + "{\"d\":\"" + StringFormat("%02d/%02d", m.day, m.mon) + "\",\"net\":" + D2(dNet[i]) + ",\"n\":" + (string)(int)dN[i] + ",\"w\":" + (string)(int)dW[i] + "}";
+   }
+   return "{\"today\":{\"net\":" + D2(dNet[0]) + ",\"n\":" + (string)(int)dN[0] + ",\"w\":" + (string)(int)dW[0] + "},\"week\":{\"net\":" + D2(wNet) +
+          ",\"n\":" + (string)(int)wN + ",\"w\":" + (string)(int)wW + "},\"days\":[" + days + "]}";
+}
+void MonPush()
+{
+   double start = GVGet("DSTART"), eq = AccountInfoDouble(ACCOUNT_EQUITY);
+   string pos = "";
+   for(int i = PositionsTotal() - 1; i >= 0; i--)
+   {
+      ulong tk = PositionGetTicket(i);
+      if(tk == 0 || !IsMine()) continue;
+      int d = PositionGetInteger(POSITION_TYPE) == POSITION_TYPE_BUY ? 1 : -1;
+      double en = PositionGetDouble(POSITION_PRICE_OPEN), sl = PositionGetDouble(POSITION_SL);
+      pos += (StringLen(pos) ? "," : "") + "{\"ticket\":\"" + (string)tk + "\",\"type\":\"" + (d > 0 ? "BUY" : "SELL") + "\",\"vol\":" + DoubleToString(PositionGetDouble(POSITION_VOLUME), 2) +
+             ",\"open\":" + DoubleToString(en, _Digits) + ",\"cur\":" + DoubleToString(PositionGetDouble(POSITION_PRICE_CURRENT), _Digits) + ",\"sl\":" + DoubleToString(sl, _Digits) +
+             ",\"tp\":" + DoubleToString(PositionGetDouble(POSITION_TP), _Digits) + ",\"profit\":" + D2(PositionGetDouble(POSITION_PROFIT)) +
+             ",\"safe\":" + ((sl > 0 && (sl - en) * d >= 0) ? "true" : "false") + ",\"t\":" + (string)(long)PositionGetInteger(POSITION_TIME) + "}";
+   }
+   string lg = "";
+   for(int i = 0; i < 8; i++) if(logs[i] != "") lg += (StringLen(lg) ? "," : "") + "\"" + J(logs[i]) + "\"";
+   string ev = "";
+   for(int i = 0; i < ArraySize(evq); i++) ev += (i ? "," : "") + evq[i];
+   string body = "{\"acc\":{\"login\":\"" + (string)AccountInfoInteger(ACCOUNT_LOGIN) + "\",\"name\":\"" + J(InpMonName) + "\",\"broker\":\"" + J(AccountInfoString(ACCOUNT_COMPANY)) +
+      "\",\"server\":\"" + J(AccountInfoString(ACCOUNT_SERVER)) + "\",\"currency\":\"" + J(AccountInfoString(ACCOUNT_CURRENCY)) + "\",\"live\":" +
+      (AccountInfoInteger(ACCOUNT_TRADE_MODE) == ACCOUNT_TRADE_MODE_DEMO ? "false" : "true") + ",\"balance\":" + D2(AccountInfoDouble(ACCOUNT_BALANCE)) + ",\"equity\":" + D2(eq) +
+      ",\"symbol\":\"" + J(_Symbol) + "\"},\"ea\":{\"ver\":\"1.50\",\"status\":\"" + J(status) + "\",\"dayPL\":" + D2(start > 0 ? eq - start : 0) + ",\"limit\":" + D2(InpDailyLossMoney) +
+      ",\"target\":" + D2(InpDailyTarget) + ",\"entries\":" + (string)(int)GVGet("DN") + ",\"halted\":" + (string)(int)GVGet("HALT") + ",\"paused\":" + (GVGet("PAUSE") > 0 ? "true" : "false") +
+      ",\"algo\":" + ((TerminalInfoInteger(TERMINAL_TRADE_ALLOWED) && MQLInfoInteger(MQL_TRADE_ALLOWED)) ? "true" : "false") + ",\"mode\":\"" + (InpFastMode ? "cepat" : "normal") + "\"}," +
+      "\"pos\":[" + pos + "],\"logs\":[" + lg + "],\"ev\":[" + ev + "],\"stats\":" + StatsJson() + "}";
+   char data[], res[]; string rh;
+   StringToCharArray(body, data, 0, StringLen(body), CP_UTF8);
+   string url = InpMonUrl; while(StringLen(url) > 0 && StringGetCharacter(url, StringLen(url) - 1) == '/') url = StringSubstr(url, 0, StringLen(url) - 1);
+   ResetLastError();
+   int code = WebRequest("POST", url + "/api/push", "Content-Type: application/json\r\nx-key: " + InpMonKey + "\r\n", 8000, data, res, rh);
+   if(code == -1)
+   {
+      int e = GetLastError();
+      string m = e == 4014 ? "Alamat server belum diizinkan: Tools > Options > Expert Advisors > Allow WebRequest" : "Monitor gagal kirim (error " + (string)e + ")";
+      if(m != monErr) { monErr = m; Log(m); }
+      return;
+   }
+   if(code != 200) { string m = code == 401 ? "Kunci monitor salah" : "Server monitor menjawab " + (string)code; if(m != monErr) { monErr = m; Log(m); } return; }
+   if(monErr != "") { monErr = ""; Log("Monitor HP tersambung."); }
+   ArrayResize(evq, 0);
+   string r = CharArrayToString(res, 0, WHOLE_ARRAY, CP_UTF8);
+   if(StringFind(r, "\"cmd\":\"pause\"") >= 0) { GVSet("PAUSE", 1); Log("Dijeda dari aplikasi HP: tidak ada entry baru.", true); }
+   else if(StringFind(r, "\"cmd\":\"resume\"") >= 0) { GVSet("PAUSE", 0); Log("Dilanjutkan dari aplikasi HP.", true); }
+   else if(StringFind(r, "\"cmd\":\"closeall\"") >= 0) { int n = CloseAll(); Log("Tutup semua dari aplikasi HP: " + (string)n + " posisi ditutup.", true); }
+}
 
 void OnTradeTransaction(const MqlTradeTransaction &t, const MqlTradeRequest &rq, const MqlTradeResult &rs)
 {
@@ -465,6 +567,7 @@ void OnTick()
    lastBar = b;
    if(GVGet("HALT") == 1) { status = "Berhenti: batas rugi harian tercapai (lanjut 07:00 WIB)"; Panel(); return; }
    if(GVGet("HALT") == 2) { status = "Target harian tercapai, istirahat sampai 07:00 WIB"; Panel(); return; }
+   if(GVGet("PAUSE") > 0) { status = "Dijeda dari HP (posisi tetap dikelola)"; Panel(); return; }
 
    UpdateSwing();
    double atr = 0; string why = "", reason = "";
