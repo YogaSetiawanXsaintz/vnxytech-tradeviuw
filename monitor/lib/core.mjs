@@ -12,7 +12,12 @@ const clip = (s, n) => String(s == null ? '' : s).slice(0, n);
 const num = v => (Number.isFinite(+v) ? +v : 0);
 
 export async function handle(req, deps) {
-  if (!authOk(req, deps)) return ok({ error: 'Kunci monitor salah' }, 401);
+  if (!(deps.env('MONITOR_KEY') || '')) return ok({ error: 'MONITOR_KEY belum terbaca di server. Cek Environment variables di Netlify (scope Functions, nilai Production terisi), lalu Trigger deploy.' }, 500);
+  if (!authOk(req, deps)) {
+    const got = req.headers.get('x-key') || '', want = deps.env('MONITOR_KEY') || '';
+    const hint = !got ? 'kunci kosong' : got.trim() !== got ? 'ada spasi di awal/akhir kunci' : got.length !== want.length ? 'panjang kunci beda (' + got.length + ' vs ' + want.length + ' karakter)' : 'ada huruf yang beda (cek huruf besar/kecil)';
+    return ok({ error: 'Kunci monitor salah: ' + hint }, 401);
+  }
   const url = new URL(req.url), path = url.pathname.replace(/^.*\/api\/?/, ''), now = deps.now();
 
   // EA -> server: laporan rutin. Balasan berisi perintah yang menunggu (kalau ada).
