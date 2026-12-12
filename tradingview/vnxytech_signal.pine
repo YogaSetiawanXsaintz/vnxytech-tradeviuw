@@ -35,6 +35,13 @@ swingBars  = input.int(5, "Trailing: high/low dari berapa candle", minval = 2, g
 gapBars    = input.int(3, "Jeda minimal antar entry (candle)", minval = 1, group = gS)
 reentry    = input.bool(true, "Masuk ulang kalau posisi untung tertutup tapi tren lanjut", group = gS)
 
+gD = "Filter harian (hari dihitung mulai 07:00 WIB, sama dengan EA)"
+showDay  = input.int(0, "Statistik hari ke- (0 = hari ini, 1 = kemarin, 2 = lusa kemarin, ...)", minval = 0, maxval = 60, group = gD)
+useDaily = input.bool(true, "Terapkan target & batas rugi harian seperti EA", group = gD)
+dTarget  = input.float(25, "Target profit harian ($), 0 = mati", step = 1, group = gD)
+dLoss    = input.float(10, "Batas rugi harian ($)", step = 1, group = gD)
+showDayBg = input.bool(false, "Warnai latar hari yang dipilih", group = gD)
+
 // ---------------- Indikator ----------------
 f_trend() =>
     m1 = ta.sma(close, 20)
@@ -141,6 +148,26 @@ var int simN = 0
 var int simW = 0
 bool sigBuy = false
 bool sigSell = false
+var int haltDay = -1
+dk = int(math.floor(time / 86400000))   // nomor hari UTC = mulai 07:00 WIB
+var dKeys = array.new_int()
+var dNet  = array.new_float()
+var dN    = array.new_int()
+var dW    = array.new_int()
+f_rec(float r) =>
+    i = array.indexof(dKeys, dk)
+    if i < 0
+        array.push(dKeys, dk)
+        array.push(dNet, 0.0)
+        array.push(dN, 0)
+        array.push(dW, 0)
+        i := array.size(dKeys) - 1
+    array.set(dNet, i, array.get(dNet, i) + r)
+    array.set(dN, i, array.get(dN, i) + 1)
+    array.set(dW, i, array.get(dW, i) + (r > 0 ? 1 : 0))
+f_dayNet(int k) =>
+    i = array.indexof(dKeys, k)
+    i < 0 ? 0.0 : array.get(dNet, i)
 
 f_close(float px, string why) =>
     r = (px - pEntry) * pdir * usdPer
@@ -153,6 +180,7 @@ f_close(float px, string why) =>
 if pend != 0
     if pdir != 0
         r0 = f_close(open, "balik arah")
+        f_rec(r0)
         simNet += r0
         simN += 1
         simW += r0 > 0 ? 1 : 0
@@ -171,6 +199,7 @@ if pdir != 0
     hit = pdir > 0 ? low <= pSl : high >= pSl
     if hit
         r1 = f_close(pSl, safe ? (pSl - pEntry) * pdir * usdPer > beLock + 0.01 ? "trailing SL" : "SL impas" : "SL darurat")
+        f_rec(r1)
         simNet += r1
         simN += 1
         simW += r1 > 0 ? 1 : 0
@@ -191,8 +220,29 @@ if pdir != 0
             if pdir < 0 and cand < pSl and cand > close
                 pSl := cand
 
+// 2b) target / batas rugi harian (pakai hasil tertutup + posisi berjalan, seperti equity di EA)
+if useDaily and haltDay != dk
+    flo = pdir != 0 ? (close - pEntry) * pdir * usdPer : 0.0
+    tot = f_dayNet(dk) + flo
+    hitLoss = tot <= -dLoss
+    hitTarget = dTarget > 0 and tot >= dTarget
+    if hitLoss or hitTarget
+        if pdir != 0
+            r2 = f_close(close, hitTarget ? "target harian" : "batas rugi harian")
+            f_rec(r2)
+            simNet += r2
+            simN += 1
+            simW += r2 > 0 ? 1 : 0
+            pdir := 0
+        haltDay := dk
+        pend := 0
+        reDir := 0
+        if showSim
+            label.new(bar_index, hitTarget ? high : low, hitTarget ? "TARGET HARIAN\nistirahat s/d 07:00 WIB" : "BATAS RUGI\nberhenti s/d 07:00 WIB",
+                 style = label.style_label_center, color = hitTarget ? color.new(#F2C94C, 10) : color.new(#FF5C7A, 10), textcolor = color.black, size = size.small)
+
 // 3) sinyal di candle yang sudah tutup -> entry di candle berikutnya
-if barstate.isconfirmed
+if barstate.isconfirmed and haltDay != dk
     if want != 0 and (pdir == 0 ? bar_index - lastEntry >= gapBars : want != pdir)
         pend := want
         pendRe := false
@@ -208,6 +258,9 @@ if barstate.isconfirmed
         label.new(bar_index, pend > 0 ? low : high, (pend > 0 ? "BUY" : "SELL") + (pendRe ? " (ulang)" : ""),
              style = pend > 0 ? label.style_label_up : label.style_label_down, color = pend > 0 ? #00E04B : #FF5C7A, textcolor = color.black, size = size.small)
 
+lastDk = int(math.floor(last_bar_time / 86400000))   // hari candle terakhir di chart
+selKey = lastDk - showDay
+bgcolor(showDayBg and dk == selKey ? color.new(#F2C94C, 92) : na, title = "Hari yang dipilih")
 plot(showSim and pdir != 0 ? pEntry : na, "Entry", color.new(color.gray, 0), 1, plot.style_linebr)
 plot(showSim and pdir != 0 ? pSl : na, "SL (darurat/impas/trailing)", safe ? #00E04B : #FF5C7A, 2, plot.style_linebr)
 
@@ -216,7 +269,7 @@ alertcondition(sigSell, "vnxytech SELL", "vnxytech SELL {{ticker}} di {{close}} 
 alertcondition(sigBuy or sigSell, "vnxytech BUY/SELL", "vnxytech sinyal {{ticker}} di {{close}}")
 
 // ---------------- Panel status (mirip panel EA) ----------------
-var table tb = table.new(position.top_right, 2, 10, bgcolor = color.new(#000000, 15), border_width = 0)
+var table tb = table.new(position.top_right, 2, 13, bgcolor = color.new(#000000, 15), border_width = 0)
 f_row(int r, string k, string v, color c) =>
     table.cell(tb, 0, r, k, text_color = #7FB892, text_size = size.small, text_halign = text.align_left)
     table.cell(tb, 1, r, v, text_color = c, text_size = size.small, text_halign = text.align_left)
@@ -241,4 +294,21 @@ if barstate.islast
         f_row(6, "RSI / CHoCH", str.tostring(rsi, "#") + " / " + f_dir(evN), #D8FFE4)
     f_row(7, "posisi sim", pdir == 0 ? "tidak ada" : (pdir > 0 ? "BUY " : "SELL ") + str.tostring(pEntry, format.mintick) + (safe ? " (aman)" : ""), pdir == 0 ? #B8F5C9 : G)
     f_row(8, "SL sim", pdir == 0 ? "-" : str.tostring(pSl, format.mintick), safe ? G : R)
-    f_row(9, "hasil sim", str.tostring(simN) + " trade · " + (simNet >= 0 ? "+" : "") + str.tostring(simNet, "#.##") + " · win " + (simN > 0 ? str.tostring(simW * 100 / simN, "#") : "0") + "%", simNet >= 0 ? G : R)
+    i0 = array.indexof(dKeys, selKey)
+    n0 = i0 < 0 ? 0 : array.get(dN, i0)
+    w0 = i0 < 0 ? 0 : array.get(dW, i0)
+    v0 = i0 < 0 ? 0.0 : array.get(dNet, i0)
+    lbl = showDay == 0 ? "hari ini" : str.format_time(selKey * 86400000, "dd MMM", "UTC")
+    f_row(9, lbl, (v0 >= 0 ? "+" : "") + str.tostring(v0, "#.##") + " · " + str.tostring(n0) + " trade · WR " + (n0 > 0 ? str.tostring(w0 * 100 / n0, "#") : "0") + "%", v0 >= 0 ? G : R)
+    float v7 = 0.0
+    int n7 = 0
+    int w7 = 0
+    for j = 0 to 6
+        ij = array.indexof(dKeys, lastDk - j)
+        if ij >= 0
+            v7 += array.get(dNet, ij)
+            n7 += array.get(dN, ij)
+            w7 += array.get(dW, ij)
+    f_row(10, "7 hari", (v7 >= 0 ? "+" : "") + str.tostring(v7, "#.##") + " · " + str.tostring(n7) + " trade · WR " + (n7 > 0 ? str.tostring(w7 * 100 / n7, "#") : "0") + "%", v7 >= 0 ? G : R)
+    f_row(11, "status hari ini", haltDay == lastDk ? "berhenti (target/batas tercapai)" : "jalan · " + (f_dayNet(lastDk) >= 0 ? "+" : "") + str.tostring(f_dayNet(lastDk), "#.##") + " / -" + str.tostring(dLoss) + " / +" + str.tostring(dTarget), haltDay == lastDk ? #F2C94C : G)
+    f_row(12, "hasil sim", str.tostring(simN) + " trade · " + (simNet >= 0 ? "+" : "") + str.tostring(simNet, "#.##") + " · win " + (simN > 0 ? str.tostring(simW * 100 / simN, "#") : "0") + "%", simNet >= 0 ? G : R)
