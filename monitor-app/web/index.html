@@ -5,44 +5,61 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>vnxytech Monitor</title>
 <style>
-:root{--bg:#000;--line:#0F3A1E;--soft:#04160B;--g:#00E04B;--r:#FF5C7A;--y:#F2C94C;--t:#D8FFE4;--m:#7FB892;--t2:#B8F5C9}
+:root{--bg:#000;--soft:#04160B;--card:#000;--line:#0F3A1E;--acc:#00E04B;--t:#D8FFE4;--m:#7FB892;--t2:#B8F5C9;--up:#00E04B;--dn:#FF5C7A;--warn:#F2C94C;--onacc:#000;--wbg:#1A1405;--off:#2a4a34}
 *{box-sizing:border-box}
 html,body{margin:0;background:var(--bg);color:var(--t);font-family:"JetBrains Mono",ui-monospace,Menlo,Consolas,monospace;-webkit-tap-highlight-color:transparent}
-button{font-family:inherit;cursor:pointer}
+button{font-family:inherit;cursor:pointer;color:inherit}
 .wrap{max-width:520px;margin:0 auto;min-height:100vh;display:flex;flex-direction:column}
-.top{padding:18px 16px 10px;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--bg);z-index:5}
+.top{padding:16px 16px 10px;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--bg);z-index:5}
 .row{display:flex;justify-content:space-between;align-items:center;gap:8px}
-.brand{font-size:16px;font-weight:700;color:var(--g)}
-.muted{color:var(--m)}.s11{font-size:11px}.s12{font-size:12px}
-.icon{width:44px;height:44px;border-radius:10px;border:1px solid var(--line);background:var(--soft);color:var(--g);display:flex;align-items:center;justify-content:center}
-.pills{display:grid;grid-template-columns:repeat(auto-fit,minmax(90px,1fr));gap:6px;margin-top:10px}
-.pill{min-height:46px;border-radius:8px;border:1px solid var(--line);background:#000;color:var(--t2);font-size:12px;font-weight:700;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:4px}
-.pill.on{border-color:var(--g);background:var(--soft);color:var(--g)}
+.brand{font-size:16px;font-weight:700;color:var(--acc)}
+.muted{color:var(--m)}.s10{font-size:10px}.s11{font-size:11px}.s12{font-size:12px}
+.icon{width:44px;height:44px;border-radius:10px;border:1px solid var(--line);background:var(--soft);color:var(--acc);display:flex;align-items:center;justify-content:center}
+.tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;margin-top:10px}
+.tab{min-height:40px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--t2);font-size:11px;font-weight:700}
+.tab.on{border-color:var(--acc);background:var(--soft);color:var(--acc)}
+.pills{display:grid;grid-template-columns:repeat(auto-fit,minmax(84px,1fr));gap:6px;margin-top:8px}
+.pill{min-height:46px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--t2);font-size:12px;font-weight:700;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:4px}
+.pill.on{border-color:var(--acc);background:var(--soft);color:var(--acc)}
 .pill small{font-size:11px;font-weight:500}
 .main{flex:1;padding:12px 16px 28px;display:flex;flex-direction:column;gap:12px}
-.box{border:1px solid var(--line);border-radius:10px;padding:12px}
+.box{border:1px solid var(--line);border-radius:10px;padding:12px;background:var(--card)}
 .kv{display:flex;justify-content:space-between;gap:10px;font-size:12px;padding:3px 0}
 .kv span:last-child{text-align:right}
 .sig{color:var(--t2);background:var(--soft);border-radius:6px;padding:6px 8px;margin-top:6px;font-size:12px;word-break:break-word}
 .sec{font-size:11px;color:var(--m);margin:2px 0 -4px}
-.tbl{border:1px solid var(--line);border-radius:10px;overflow:hidden;font-size:11px}
+.tbl{border:1px solid var(--line);border-radius:10px;overflow:hidden;font-size:11px;background:var(--card)}
 .tr{display:grid;grid-template-columns:1.1fr 1fr 1fr 1fr;gap:4px;padding:9px 10px}
 .th{background:var(--soft);color:var(--m)}
 .btn{min-height:52px;border-radius:10px;font-size:14px;font-weight:700;width:100%;border:1px solid}
 .bars{height:70px;display:flex;align-items:flex-end;gap:6px;margin-top:8px}
-.bar{flex:1;border-radius:3px;min-height:4px;position:relative}
+.bar{flex:1;border-radius:3px;min-height:4px}
 .days{display:flex;gap:6px}.days span{flex:1;text-align:center;font-size:10px;color:var(--m)}
 .log{font-size:11px;line-height:1.8;word-break:break-word}
 .field{display:flex;flex-direction:column;gap:6px;font-size:12px;color:var(--m)}
 .field input{min-height:46px;border-radius:8px;border:1px solid var(--line);background:var(--soft);color:var(--t);font:inherit;font-size:14px;padding:0 12px}
-.field input:focus{outline:2px solid var(--g);outline-offset:1px}
-.warn{border:1px solid var(--y);color:var(--y);border-radius:10px;padding:10px 12px;font-size:12px}
-.err{border-color:var(--r);color:var(--r)}
+.field input:focus,.tab:focus-visible,.pill:focus-visible,button:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
+.warn{border:1px solid var(--warn);color:var(--warn);border-radius:10px;padding:10px 12px;font-size:12px}
+.err{border-color:var(--dn);color:var(--dn)}
 .toggle{width:56px;height:32px;border-radius:16px;border:none;position:relative;flex:none}
-.toggle i{position:absolute;top:4px;width:24px;height:24px;border-radius:50%;background:#000;transition:left .15s}
-.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--soft);border:1px solid var(--g);color:var(--g);padding:10px 14px;border-radius:10px;font-size:12px;z-index:20;max-width:90vw;display:none}
-.upd{border:1px solid var(--g);border-radius:10px;padding:12px;display:flex;flex-direction:column;gap:8px}
+.toggle i{position:absolute;top:4px;width:24px;height:24px;border-radius:50%;background:var(--bg);transition:left .15s}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--soft);border:1px solid var(--acc);color:var(--acc);padding:10px 14px;border-radius:10px;font-size:12px;z-index:20;max-width:90vw;display:none}
 .empty{font-size:12px;color:var(--m);border:1px dashed var(--line);border-radius:10px;padding:12px}
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.stat{border:1px solid var(--line);border-radius:10px;padding:10px;background:var(--card)}
+.stat b{display:block;font-size:17px;margin-top:2px}
+.chip{min-height:36px;padding:0 10px;border-radius:6px;border:1px solid var(--line);background:var(--card);font-size:11px;font-weight:700}
+.heat{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:4px}
+.heat button{min-height:46px;border-radius:6px;border:1px solid transparent;font-size:11px;font-weight:700;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px}
+.trade{border:1px solid var(--line);border-radius:10px;background:var(--card)}
+.trade>button{width:100%;min-height:52px;background:none;border:none;padding:10px 12px;display:grid;grid-template-columns:44px 1fr auto;gap:8px;align-items:center;text-align:left;font-size:12px}
+.step{display:flex;justify-content:space-between;align-items:center;padding:6px 0;border-bottom:1px solid var(--line);font-size:12px}
+.step:last-child{border-bottom:none}
+.step button{width:44px;height:40px;border-radius:8px;border:1px solid var(--line);background:var(--soft);color:var(--acc);font-size:18px}
+.step b{min-width:64px;text-align:center;display:inline-block}
+.themes{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+.themes button{min-height:58px;border-radius:10px;font-size:10px;font-weight:700;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;padding:4px}
+.dots{display:flex;gap:3px}.dots i{width:12px;height:12px;border-radius:50%;display:block}
 </style>
 </head>
 <body>
@@ -57,6 +74,7 @@ button{font-family:inherit;cursor:pointer}
         </button>
       </div>
     </div>
+    <div class="tabs" id="tabs"></div>
     <div class="pills" id="pills"></div>
   </div>
   <div class="main" id="main"></div>
@@ -65,8 +83,18 @@ button{font-family:inherit;cursor:pointer}
 <script>
 (function(){
   var AND = window.Android, $ = function(id){ return document.getElementById(id); };
-  var S = { url:'', key:'', accounts:[], sel:'', events:[], last:0, err:'', loading:false, armed:'', view:'main', at:0, upd:null, watch:false, sent:{} };
-  var G='#00E04B', R='#FF5C7A', Y='#F2C94C';
+  var THEMES = [
+    { id:'green', name:'Neon Green', bg:'#000000', soft:'#04160B', card:'#000000', line:'#0F3A1E', acc:'#00E04B', t:'#D8FFE4', m:'#7FB892', t2:'#B8F5C9', up:'#00E04B', dn:'#FF5C7A', warn:'#F2C94C', onacc:'#000000', wbg:'#1A1405', off:'#2A4A34' },
+    { id:'blue', name:'Cyber Blue', bg:'#020814', soft:'#06162B', card:'#020814', line:'#0E2E55', acc:'#2FD3FF', t:'#DDF4FF', m:'#7FA9C9', t2:'#B5E3FF', up:'#2FE6A8', dn:'#FF5C7A', warn:'#FFD166', onacc:'#02101E', wbg:'#1C1806', off:'#1E3A5C' },
+    { id:'pink', name:'Neon Pink', bg:'#0D0210', soft:'#1E0624', card:'#0D0210', line:'#4A1250', acc:'#FF4FD8', t:'#FFE3F8', m:'#C48BBE', t2:'#FFC2EE', up:'#38F2A0', dn:'#FF6B6B', warn:'#FFD166', onacc:'#1A0420', wbg:'#221A06', off:'#4A2050' },
+    { id:'purple', name:'Neon Purple', bg:'#07031A', soft:'#140A33', card:'#07031A', line:'#2E1E66', acc:'#A98BFF', t:'#ECE6FF', m:'#9D93C9', t2:'#D3C8FF', up:'#3DDC97', dn:'#FF6B8A', warn:'#F2C94C', onacc:'#0C0626', wbg:'#1C1606', off:'#352A66' },
+    { id:'gold', name:'Gold', bg:'#0B0904', soft:'#1C1606', card:'#0B0904', line:'#3D3210', acc:'#F2C94C', t:'#FFF5DA', m:'#BFAE7A', t2:'#F5E3B0', up:'#7EE08A', dn:'#FF6B5C', warn:'#FFB347', onacc:'#1A1405', wbg:'#241606', off:'#4A3D18' },
+    { id:'orange', name:'Sunset', bg:'#0E0602', soft:'#1F0E05', card:'#0E0602', line:'#4A2410', acc:'#FF8A3D', t:'#FFEBDD', m:'#C99A7E', t2:'#FFD2B5', up:'#5BE39B', dn:'#FF5C7A', warn:'#FFD166', onacc:'#1E0C02', wbg:'#221806', off:'#4E2E1A' },
+    { id:'dark', name:'Dark', bg:'#111214', soft:'#1B1D21', card:'#111214', line:'#2C2F35', acc:'#E6E8EC', t:'#E6E8EC', m:'#9AA0A8', t2:'#C9CDD3', up:'#4ADE80', dn:'#F87171', warn:'#FACC15', onacc:'#111214', wbg:'#211E0C', off:'#3A3E45' },
+    { id:'white', name:'White', bg:'#F6F7FB', soft:'#EEF1F8', card:'#FFFFFF', line:'#DDE1EA', acc:'#2B59FF', t:'#141824', m:'#5D6475', t2:'#30374A', up:'#12855A', dn:'#C9264A', warn:'#A86400', onacc:'#FFFFFF', wbg:'#FFF4DE', off:'#C9CEDA' }
+  ];
+  var S = { url:'', key:'', accounts:[], sel:'', events:[], err:'', loading:false, armed:'', view:'akun', setup:false, at:0, upd:null, watch:false,
+    hist:{}, trades:{}, histAt:0, range:7, hide:{}, jAcc:'all', jTab:'list', jOpen:-1, hour:-1, draft:{}, theme:'green' };
 
   function pref(k, v){ if (v === undefined) { try { return AND && AND.getPref ? AND.getPref(k) : (localStorage.getItem('mon_'+k) || ''); } catch(e){ return ''; } }
     try { if (AND && AND.setPref) AND.setPref(k, v); else localStorage.setItem('mon_'+k, v); } catch(e){} }
@@ -74,7 +102,16 @@ button{font-family:inherit;cursor:pointer}
   function money(v){ v = +v || 0; return (v < 0 ? '-' : '') + Math.abs(v).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2}); }
   function sgn(v){ v = +v || 0; return (v >= 0 ? '+' : '') + v.toFixed(2); }
   function price(v){ return (+v || 0).toFixed(2); }
+  function pc(v){ return (+v || 0) >= 0 ? 'var(--up)' : 'var(--dn)'; }
+  function hm(ms){ var d = new Date(ms); return ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2); }
   function toast(m){ var t = $('toast'); t.textContent = m; t.style.display = 'block'; clearTimeout(toast.h); toast.h = setTimeout(function(){ t.style.display = 'none'; }, 3200); }
+
+  function applyTheme(id){
+    var t = THEMES.filter(function(x){ return x.id === id; })[0] || THEMES[0], r = document.documentElement.style;
+    ['bg','soft','card','line','acc','t','m','t2','up','dn','warn','onacc','wbg','off'].forEach(function(k){ r.setProperty('--' + k, t[k]); });
+    S.theme = t.id; pref('theme', t.id);
+    if (AND && AND.setBarColor) AND.setBarColor(t.bg, t.id === 'white');
+  }
 
   var pend = {}, rid = 0;
   window.vnxyHttp = function(id, ok, body){ var p = pend[id]; if (!p) return; delete pend[id]; ok ? p.res(body) : p.rej(new Error(body)); };
@@ -91,131 +128,255 @@ button{font-family:inherit;cursor:pointer}
   function refresh(){
     if (!S.url || !S.key || S.loading) return;
     S.loading = true;
-    Promise.all([getJ('GET','accounts'), getJ('GET','events?since=0')]).then(function(r){
+    var jobs = [getJ('GET','accounts'), getJ('GET','events?since=0')];
+    var needBig = (S.view === 'ringkas' || S.view === 'jurnal') && Date.now() - S.histAt > 60000;
+    if (needBig) jobs.push(getJ('GET','history'), getJ('GET','trades'));
+    Promise.all(jobs).then(function(r){
       S.accounts = r[0].accounts || []; S.events = (r[1].events || []).slice().reverse(); S.err = ''; S.at = Date.now();
+      if (needBig) { S.hist = r[2].history || {}; S.trades = r[3].trades || {}; S.histAt = Date.now(); }
       if (!S.accounts.some(function(a){ return a.login === S.sel; })) S.sel = S.accounts.length ? S.accounts[0].login : '';
     }).catch(function(e){ S.err = e.message; }).then(function(){ S.loading = false; render(); });
   }
 
   function acc(){ for (var i = 0; i < S.accounts.length; i++) if (S.accounts[i].login === S.sel) return S.accounts[i]; return null; }
   function label(a){ return a.acc && a.acc.name ? a.acc.name : a.login; }
+  function nameOf(login){ for (var i = 0; i < S.accounts.length; i++) if (S.accounts[i].login === login) return label(S.accounts[i]); return login; }
+  var COLORS = ['var(--acc)', 'var(--warn)', '#6BB8FF', '#FF8FD8', '#9DFF6B', '#FFA36B'];
 
-  function renderPills(){
-    var el = $('pills');
-    if (S.view !== 'main' || !S.accounts.length) { el.innerHTML = ''; return; }
-    el.innerHTML = S.accounts.map(function(a){
+  function renderTop(){
+    var show = !S.setup && S.url && S.key;
+    $('tabs').innerHTML = show ? [['akun','akun'],['ringkas','ringkas'],['jurnal','jurnal'],['atur','atur']].map(function(t){
+      return '<button type="button" class="tab' + (S.view === t[0] ? ' on' : '') + '" data-view="' + t[0] + '">' + t[1] + '</button>'; }).join('') : '';
+    var pills = show && (S.view === 'akun' || S.view === 'atur') && S.accounts.length;
+    $('pills').innerHTML = pills ? S.accounts.map(function(a){
       var pl = a.ea ? a.ea.dayPL : 0, off = a.age > 120;
-      return '<button type="button" class="pill' + (a.login === S.sel ? ' on' : '') + '" data-sel="' + esc(a.login) + '"><span>' + esc(label(a)) + (off ? ' ·off' : '') + '</span><small style="color:' + (pl >= 0 ? G : R) + '">' + sgn(pl) + '</small></button>';
-    }).join('');
+      return '<button type="button" class="pill' + (a.login === S.sel ? ' on' : '') + '" data-sel="' + esc(a.login) + '"><span>' + esc(label(a)) + (off ? ' ·off' : '') + '</span><small style="color:' + pc(pl) + '">' + sgn(pl) + '</small></button>';
+    }).join('') : '';
   }
 
+  // ---------- pengaturan ----------
   function viewSetup(){
     return '<div class="box" style="display:flex;flex-direction:column;gap:12px">' +
-      '<div style="font-size:14px;font-weight:700;color:' + G + '">// sambungkan server monitor</div>' +
-      '<div class="s12 muted">Isi alamat situs Netlify monitor Anda dan kunci MONITOR_KEY yang sama dengan di EA.</div>' +
+      '<div style="font-size:14px;font-weight:700;color:var(--acc)">// server monitor</div>' +
+      '<div class="s12 muted">Alamat situs Netlify monitor dan kunci MONITOR_KEY (sama dengan di EA).</div>' +
       '<label class="field">alamat server<input id="fUrl" type="url" inputmode="url" autocomplete="off" placeholder="https://nama-monitor.netlify.app" value="' + esc(S.url) + '"></label>' +
       '<label class="field">kunci monitor<input id="fKey" type="password" autocomplete="off" placeholder="MONITOR_KEY" value="' + esc(S.key) + '"></label>' +
-      '<div id="fErr" class="s12" style="color:' + R + '">' + esc(S.err) + '</div>' +
-      '<button type="button" class="btn" id="connect" style="border-color:' + G + ';background:' + S_soft() + ';color:' + G + '">[ SAMBUNGKAN ]</button>' +
-      (S.accounts.length || S.at ? '<button type="button" class="btn" id="cancelSet" style="border-color:#2a4a34;background:#000;color:#B8F5C9">batal</button>' : '') +
-      '</div>' + viewSettingsExtra();
-  }
-  function S_soft(){ return '#04160B'; }
-  function viewSettingsExtra(){
-    var on = S.watch;
-    return '<div class="box"><div class="row"><div><div class="s12" style="font-weight:700">notifikasi latar belakang</div><div class="s11 muted">entry, posisi tutup, target, batas rugi (cek tiap menit)</div></div>' +
-      '<button type="button" class="toggle" id="watch" aria-pressed="' + on + '" aria-label="Notifikasi latar belakang" style="background:' + (on ? G : '#2a4a34') + '"><i style="left:' + (on ? '28px' : '4px') + '"></i></button></div></div>' +
+      '<div id="fErr" class="s12" style="color:var(--dn)">' + esc(S.err) + '</div>' +
+      '<button type="button" class="btn" id="connect" style="border-color:var(--acc);background:var(--soft);color:var(--acc)">[ SAMBUNGKAN ]</button>' +
+      (S.url && S.key ? '<button type="button" class="btn" id="cancelSet" style="border-color:var(--line);background:var(--card);color:var(--t2)">kembali</button>' : '') + '</div>' +
+      '<div class="box"><div class="s12" style="font-weight:700;margin-bottom:10px">tema warna</div><div class="themes">' + THEMES.map(function(t){
+        var on = t.id === S.theme;
+        return '<button type="button" data-theme="' + t.id + '" aria-pressed="' + on + '" style="background:' + t.bg + ';color:' + t.t + ';border:' + (on ? '2px solid ' + t.acc : '1px solid ' + t.line) + '"><span class="dots"><i style="background:' + t.acc + '"></i><i style="background:' + t.up + '"></i><i style="background:' + t.dn + '"></i></span>' + t.name + '</button>'; }).join('') + '</div></div>' +
+      '<div class="box"><div class="row"><div><div class="s12" style="font-weight:700">notifikasi latar belakang</div><div class="s11 muted">entry, posisi tutup, target, batas rugi (cek tiap menit)</div></div>' +
+      '<button type="button" class="toggle" id="watch" aria-pressed="' + S.watch + '" aria-label="Notifikasi latar belakang" style="background:' + (S.watch ? 'var(--acc)' : 'var(--off)') + '"><i style="left:' + (S.watch ? '28px' : '4px') + '"></i></button></div></div>' +
       '<div class="box"><div class="row"><div class="s12">versi <b>' + esc(AND && AND.getVersionName ? AND.getVersionName() : 'web') + '</b></div>' +
-      '<button type="button" id="chkUpd" style="min-height:44px;border-radius:8px;border:1px solid var(--line);background:#000;color:var(--g);padding:0 12px;font-size:12px">cek update</button></div></div>' +
-      (S.accounts.length ? '<div class="box"><div class="s12 muted" style="margin-bottom:8px">hapus akun dari daftar (kalau sudah tidak dipakai)</div>' +
-        S.accounts.map(function(a){ return '<div class="row" style="padding:4px 0"><span class="s12">' + esc(label(a)) + ' · ' + esc(a.login) + '</span><button type="button" data-forget="' + esc(a.login) + '" style="min-height:40px;border-radius:8px;border:1px solid ' + R + ';background:#000;color:' + R + ';padding:0 10px;font-size:11px">hapus</button></div>'; }).join('') + '</div>' : '');
+      '<button type="button" id="chkUpd" class="chip" style="min-height:44px;color:var(--acc)">cek update</button></div></div>' +
+      (S.accounts.length ? '<div class="box"><div class="s12 muted" style="margin-bottom:8px">hapus akun dari daftar (riwayat &amp; jurnalnya ikut terhapus)</div>' +
+        S.accounts.map(function(a){ return '<div class="row" style="padding:4px 0"><span class="s12">' + esc(label(a)) + ' · ' + esc(a.login) + '</span><button type="button" class="chip" data-forget="' + esc(a.login) + '" style="color:var(--dn);border-color:var(--dn)">hapus</button></div>'; }).join('') + '</div>' : '');
   }
 
-  function viewMain(){
+  // ---------- tab akun ----------
+  function kv(k, v){ return '<div class="kv"><span class="muted">' + k + '</span><span>' + v + '</span></div>'; }
+  function statusOf(a){ var ea = a.ea || {}; return a.age > 120 ? ['OFFLINE ' + Math.round(a.age / 60) + ' mnt', 'var(--dn)'] : !ea.algo ? ['ALGO TRADING MATI', 'var(--dn)'] : ea.paused ? ['DIJEDA', 'var(--warn)'] :
+    ea.halted == 1 ? ['BATAS RUGI, BERHENTI', 'var(--dn)'] : ea.halted == 2 ? ['TARGET TERCAPAI', 'var(--up)'] : ea.newsPause ? ['JEDA BERITA', 'var(--warn)'] : ['AKTIF', 'var(--up)']; }
+  function viewAkun(){
     var h = '';
-    if (S.upd) h += '<div class="upd"><div class="s12"><b style="color:' + G + '">update ' + esc(S.upd.version) + ' tersedia</b></div><div class="s11 muted">' + esc(S.upd.notes || '').slice(0, 200) + '</div><button type="button" class="btn" id="doUpd" style="min-height:46px;border-color:' + G + ';background:#04160B;color:' + G + '">[ UNDUH &amp; PASANG ]</button></div>';
+    if (S.upd) h += '<div class="box" style="border-color:var(--acc);display:flex;flex-direction:column;gap:8px"><b class="s12" style="color:var(--acc)">update ' + esc(S.upd.version) + ' tersedia</b><div class="s11 muted">' + esc(S.upd.notes || '').slice(0, 200) + '</div><button type="button" class="btn" id="doUpd" style="min-height:46px;border-color:var(--acc);background:var(--soft);color:var(--acc)">[ UNDUH &amp; PASANG ]</button></div>';
     if (S.err) h += '<div class="warn err">' + esc(S.err) + '</div>';
     var a = acc();
-    if (!a) return h + '<div class="empty">' + (S.loading ? 'memuat…' : 'Belum ada akun yang mengirim data. Pastikan EA versi 1.50 terpasang, alamat server &amp; kunci monitor sudah diisi di Inputs, dan alamat server diizinkan di Tools › Options › Expert Advisors › Allow WebRequest.') + '</div>';
-    var ea = a.ea || {}, ac = a.acc || {}, off = a.age > 120, pend = a.pendingCmd;
-    var st = off ? ['OFFLINE ' + Math.round(a.age / 60) + ' mnt', R] : !ea.algo ? ['ALGO TRADING MATI', R] : ea.paused ? ['DIJEDA', Y] : ea.halted == 1 ? ['BATAS RUGI, BERHENTI', R] : ea.halted == 2 ? ['TARGET TERCAPAI', G] : ['AKTIF', G];
-    if (off) h += '<div class="warn">Data akun ini tidak diperbarui ' + Math.round(a.age / 60) + ' menit. Cek laptop/MT5 masih menyala dan internet tersambung.</div>';
-    h += '<div class="box">' +
-      kv('akun', esc(label(a)) + ' · ' + esc(a.login) + (ac.live ? ' <b style="color:' + Y + '">LIVE</b>' : ' <span class="muted">DEMO</span>')) +
-      kv('broker', esc(ac.broker || '-')) +
-      kv('balance', money(ac.balance) + ' ' + esc(ac.currency || '')) +
-      kv('equity', money(ac.equity)) +
-      kv('hari_ini', '<span style="color:' + ((ea.dayPL || 0) >= 0 ? G : R) + '">' + sgn(ea.dayPL) + '</span> <span class="muted">[-' + (+ea.limit || 0) + ' / +' + (+ea.target || 0) + ']</span>') +
-      kv('entry', String(ea.entries || 0) + ' hari ini · mode ' + esc(ea.mode || '-') + ' · v' + esc(ea.ver || '?')) +
-      kv('status', '<b style="color:' + st[1] + '">' + st[0] + '</b>') +
+    if (!a) return h + '<div class="empty">' + (S.loading ? 'memuat…' : 'Belum ada akun yang mengirim data. Pastikan EA versi 1.60 terpasang, alamat server &amp; kunci monitor sudah diisi di Inputs, dan alamat server diizinkan di Tools › Options › Expert Advisors › Allow WebRequest.') + '</div>';
+    var ea = a.ea || {}, ac = a.acc || {}, pend = a.pendingCmd, st = statusOf(a);
+    if (a.age > 120) h += '<div class="warn">Data akun ini tidak diperbarui ' + Math.round(a.age / 60) + ' menit. Cek laptop/MT5 masih menyala dan internet tersambung.</div>';
+    h += '<div class="box">' + kv('akun', esc(label(a)) + ' · ' + esc(a.login) + (ac.live ? ' <b style="color:var(--warn)">LIVE</b>' : ' <span class="muted">DEMO</span>')) +
+      kv('broker', esc(ac.broker || '-')) + kv('balance', money(ac.balance) + ' ' + esc(ac.currency || '')) + kv('equity', money(ac.equity)) +
+      kv('hari_ini', '<span style="color:' + pc(ea.dayPL) + '">' + sgn(ea.dayPL) + '</span> <span class="muted">[-' + (+ea.limit || 0) + ' / +' + (+ea.target || 0) + ']</span>') +
+      kv('entry', String(ea.entries || 0) + ' hari ini · mode ' + esc(ea.mode || '-') + ' · v' + esc(ea.ver || '?')) + kv('status', '<b style="color:' + st[1] + '">' + st[0] + '</b>') +
       '<div class="sig">' + esc(ea.status || '-') + '</div></div>';
-
     h += '<div class="sec">// posisi EA</div>';
     var pos = a.pos || [];
     if (!pos.length) h += '<div class="empty">tidak ada posisi terbuka</div>';
     else h += '<div class="tbl"><div class="tr th"><span>tipe</span><span>entry</span><span>sl</span><span style="text-align:right">p/l</span></div>' +
       pos.map(function(p){ var d = p.type === 'BUY' ? 1 : -1, lock = p.sl > 0 ? (p.sl - p.open) * d * 100 * p.vol : null;
-        return '<div class="tr"><span style="color:' + (d > 0 ? G : R) + '">' + p.type + ' ' + (+p.vol).toFixed(2).replace(/^0/, '') + '</span><span>' + price(p.open) + '</span><span>' + (p.sl ? price(p.sl) : '-') + '</span><span style="text-align:right;color:' + (p.profit >= 0 ? G : R) + '">' + sgn(p.profit) + '</span></div>' +
-          '<div class="s11 muted" style="padding:0 10px 9px">sekarang ' + price(p.cur) + ' · ' + (p.safe ? '<span style="color:' + G + '">aman, terkunci ' + sgn(lock) + '</span>' : 'SL darurat, risiko ' + sgn(lock)) + '</div>'; }).join('') + '</div>';
-
+        return '<div class="tr"><span style="color:' + (d > 0 ? 'var(--up)' : 'var(--dn)') + '">' + p.type + ' ' + (+p.vol).toFixed(2).replace(/^0/, '') + '</span><span>' + price(p.open) + '</span><span>' + (p.sl ? price(p.sl) : '-') + '</span><span style="text-align:right;color:' + pc(p.profit) + '">' + sgn(p.profit) + '</span></div>' +
+          '<div class="s11 muted" style="padding:0 10px 9px">sekarang ' + price(p.cur) + ' · ' + (p.safe ? '<span style="color:var(--up)">aman, terkunci ' + sgn(lock) + '</span>' : 'SL darurat, risiko ' + sgn(lock)) + '</div>'; }).join('') + '</div>';
     h += '<div class="sec">// kontrol</div>';
     var paused = ea.paused || pend === 'pause';
-    var pl = pend ? 'perintah "' + pend + '" terkirim, menunggu EA (±30 dtk)…' : '';
-    h += '<button type="button" class="btn" id="pause" style="min-height:56px;font-size:15px;border-color:' + (paused ? G : Y) + ';background:' + (paused ? '#04160B' : '#1A1405') + ';color:' + (paused ? G : Y) + '">' + (paused ? '[ ▶ LANJUTKAN EA ]' : '[ ❚❚ JEDA EA ]') + '</button>';
+    h += '<button type="button" class="btn" id="pause" style="min-height:56px;font-size:15px;border-color:' + (paused ? 'var(--acc)' : 'var(--warn)') + ';background:' + (paused ? 'var(--soft)' : 'var(--wbg)') + ';color:' + (paused ? 'var(--acc)' : 'var(--warn)') + '">' + (paused ? '[ ▶ LANJUTKAN EA ]' : '[ ❚❚ JEDA EA ]') + '</button>';
     var armed = S.armed === a.login;
-    h += '<button type="button" class="btn" id="closeAll" style="border-color:' + R + ';background:' + (armed ? R : '#000') + ';color:' + (armed ? '#000' : R) + '">' + (armed ? 'ketuk lagi untuk TUTUP SEMUA' : 'tutup semua posisi EA') + '</button>';
-    if (pl) h += '<div class="s11" style="color:' + Y + '">' + esc(pl) + '</div>';
+    h += '<button type="button" class="btn" id="closeAll" style="border-color:var(--dn);background:' + (armed ? 'var(--dn)' : 'var(--card)') + ';color:' + (armed ? 'var(--bg)' : 'var(--dn)') + '">' + (armed ? 'ketuk lagi untuk TUTUP SEMUA' : 'tutup semua posisi EA') + '</button>';
+    if (pend) h += '<div class="s11" style="color:var(--warn)">perintah "' + esc(pend) + '" terkirim, menunggu EA (±30 dtk)…</div>';
     h += '<div class="s11 muted">Jeda = EA berhenti entry baru, posisi yang ada tetap dikelola (impas &amp; trailing).</div>';
-
     var sx = a.stats;
     h += '<div class="sec">// statistik 7 hari</div><div class="box">';
     if (!sx) h += '<div class="s12 muted">belum ada data statistik</div>';
     else {
       var w = sx.week || {}, t = sx.today || {}, days = sx.days || [], mx = Math.max.apply(null, days.map(function(d){ return Math.abs(d.net); }).concat([0.01]));
-      h += '<div class="row s12"><span>net <b style="color:' + ((w.net || 0) >= 0 ? G : R) + '">' + sgn(w.net) + '</b></span><span>trade ' + (w.n || 0) + '</span><span>win ' + (w.n ? Math.round(w.w / w.n * 100) : 0) + '%</span></div>' +
-        '<div class="row s11 muted" style="margin-top:4px"><span>hari ini ' + sgn(t.net) + ' · ' + (t.n || 0) + ' trade · win ' + (t.n ? Math.round(t.w / t.n * 100) : 0) + '%</span><span>termasuk komisi</span></div>' +
-        '<div class="bars">' + days.map(function(d){ return '<div class="bar" title="' + esc(d.d + ' ' + sgn(d.net)) + '" style="height:' + Math.max(4, Math.round(Math.abs(d.net) / mx * 70)) + 'px;background:' + (d.net >= 0 ? G : R) + '"></div>'; }).join('') + '</div>' +
+      h += '<div class="row s12"><span>net <b style="color:' + pc(w.net) + '">' + sgn(w.net) + '</b></span><span>trade ' + (w.n || 0) + '</span><span>win ' + (w.n ? Math.round(w.w / w.n * 100) : 0) + '%</span></div>' +
+        '<div class="row s11 muted" style="margin-top:4px"><span>hari ini ' + sgn(t.net) + ' · ' + (t.n || 0) + ' trade</span><span>termasuk komisi</span></div>' +
+        '<div class="bars">' + days.map(function(d){ return '<div class="bar" style="height:' + Math.max(4, Math.round(Math.abs(d.net) / mx * 70)) + 'px;background:' + pc(d.net) + '"></div>'; }).join('') + '</div>' +
         '<div class="days">' + days.map(function(d){ return '<span>' + esc(String(d.d).slice(0, 2)) + '</span>'; }).join('') + '</div>';
     }
     h += '</div>';
-
     var evs = S.events.filter(function(e){ return e.login === a.login; }).slice(0, 12);
     h += '<div class="sec">// notifikasi</div><div class="box log">' + (evs.length ? evs.map(function(e){
-      var c = e.kind === 'close' ? (/[: ]-\d/.test(e.text) ? R : G) : e.kind === 'open' ? Y : e.kind === 'limit' ? R : e.kind === 'target' || e.kind === 'safe' ? G : '#B8F5C9';
-      var tm = new Date(e.t); return '<div><span class="muted">' + ('0' + tm.getHours()).slice(-2) + ':' + ('0' + tm.getMinutes()).slice(-2) + '</span> <span style="color:' + c + '">' + esc(e.text) + '</span></div>'; }).join('') :
+      var c = e.kind === 'close' ? (/[: ]-\d/.test(e.text) ? 'var(--dn)' : 'var(--up)') : e.kind === 'open' ? 'var(--warn)' : e.kind === 'limit' ? 'var(--dn)' : e.kind === 'target' || e.kind === 'safe' ? 'var(--up)' : 'var(--t2)';
+      return '<div><span class="muted">' + hm(e.t) + '</span> <span style="color:' + c + '">' + esc(e.text) + '</span></div>'; }).join('') :
       (a.logs || []).map(function(l){ return '<div class="muted">' + esc(l) + '</div>'; }).join('') || '<span class="muted">belum ada aktivitas</span>') + '</div>';
     return h;
   }
-  function kv(k, v){ return '<div class="kv"><span class="muted">' + k + '</span><span>' + v + '</span></div>'; }
+
+  // ---------- tab ringkas ----------
+  function series(login, days){
+    var h = S.hist[login] || [], from = Date.now() - days * 86400000, pts = h.filter(function(p){ return p.t >= from; });
+    if (!pts.length) return { pts: [], net: 0, dd: 0 };
+    var base = pts[0].eq, peak = -1e18, dd = 0;
+    pts.forEach(function(p){ peak = Math.max(peak, p.eq); dd = Math.min(dd, p.eq - peak); });
+    return { pts: pts.map(function(p){ return { t: p.t, v: p.eq - base }; }), net: pts[pts.length - 1].eq - base, dd: dd };
+  }
+  function viewRingkas(){
+    var h = '', A = S.accounts;
+    if (S.err) h += '<div class="warn err">' + esc(S.err) + '</div>';
+    if (!A.length) return h + '<div class="empty">Belum ada akun.</div>';
+    var eq = 0, day = 0, pos = 0, ser = {}, tot = 0, ddMin = 0;
+    A.forEach(function(a){ eq += (a.acc || {}).equity || 0; day += (a.ea || {}).dayPL || 0; pos += (a.pos || []).length; ser[a.login] = series(a.login, S.range); tot += ser[a.login].net; ddMin = Math.min(ddMin, ser[a.login].dd); });
+    h += '<div class="grid2"><div class="stat"><span class="s11 muted">equity total</span><b>' + money(eq) + '</b></div><div class="stat"><span class="s11 muted">hari ini</span><b style="color:' + pc(day) + '">' + sgn(day) + '</b></div>' +
+      '<div class="stat"><span class="s11 muted">' + S.range + ' hari</span><b style="color:' + pc(tot) + '">' + sgn(tot) + '</b></div><div class="stat"><span class="s11 muted">drawdown terdalam</span><b style="color:var(--dn)">' + sgn(ddMin) + '</b></div></div>';
+    var al = [];
+    A.forEach(function(a){ var ea = a.ea || {};
+      if (a.age > 120) al.push(label(a) + ': offline ' + Math.round(a.age / 60) + ' menit (laptop/MT5 mati?)');
+      else if (!ea.algo) al.push(label(a) + ': Algo Trading mati, EA tidak bisa entry');
+      if (ea.halted == 1) al.push(label(a) + ': batas rugi harian tercapai');
+      if (ea.newsPause) al.push(label(a) + ': jeda berita ' + ea.newsPause); });
+    if (al.length) h += '<div class="box" style="border-color:var(--dn)"><b class="s12" style="color:var(--dn)">! ' + al.length + ' peringatan</b>' + al.map(function(x){ return '<div class="s11" style="color:var(--dn);margin-top:4px">' + esc(x) + '</div>'; }).join('') + '</div>';
+    else h += '<div class="box s12" style="border-color:var(--up);color:var(--up)">semua akun online dan normal · ' + pos + ' posisi terbuka</div>';
+    var all = [], W = 356, H = 150;
+    A.forEach(function(a, i){ if (!S.hide[a.login]) ser[a.login].pts.forEach(function(p){ all.push(p); }); });
+    var t0 = Date.now() - S.range * 86400000, t1 = Date.now(), mx = Math.max.apply(null, all.map(function(p){ return Math.abs(p.v); }).concat([1]));
+    var lines = A.map(function(a, i){ if (S.hide[a.login]) return ''; var p = ser[a.login].pts; if (p.length < 2) return '';
+      return '<polyline fill="none" stroke="' + COLORS[i % COLORS.length] + '" stroke-width="2" points="' + p.map(function(q){ return Math.round((q.t - t0) / (t1 - t0) * (W - 4) + 2) + ',' + Math.round(H / 2 - q.v / mx * (H / 2 - 6)); }).join(' ') + '"/>'; }).join('');
+    h += '<div class="box"><div class="row"><span class="s11 muted">// grafik equity (perubahan $)</span><span>' + [7, 30].map(function(n){
+        return '<button type="button" class="chip" data-range="' + n + '" style="margin-left:4px;' + (S.range === n ? 'border-color:var(--acc);color:var(--acc);background:var(--soft)' : '') + '">' + n + 'H</button>'; }).join('') + '</span></div>' +
+      '<svg viewBox="0 0 ' + W + ' ' + H + '" width="100%" height="' + H + '" role="img" aria-label="Grafik perubahan equity per akun" style="margin-top:8px"><line x1="0" y1="' + H / 2 + '" x2="' + W + '" y2="' + H / 2 + '" stroke="var(--line)" stroke-dasharray="3 4"/>' + lines + '</svg>' +
+      (all.length < 2 ? '<div class="s11 muted">Grafik mulai terisi setelah EA 1.60 mengirim data beberapa jam (satu titik tiap 15 menit).</div>' : '') +
+      '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px">' + A.map(function(a, i){ var on = !S.hide[a.login], c = COLORS[i % COLORS.length];
+        return '<button type="button" class="chip" data-hide="' + esc(a.login) + '" aria-pressed="' + on + '" style="border-color:' + c + ';color:' + (on ? c : 'var(--m)') + ';background:' + (on ? 'var(--soft)' : 'var(--card)') + '">' + esc(label(a)) + ' ' + sgn(ser[a.login].net) + '</button>'; }).join('') + '</div></div>';
+    h += '<div class="sec">// per akun</div><div class="tbl"><div class="tr th"><span>akun</span><span>equity</span><span>' + S.range + 'h</span><span style="text-align:right">dd</span></div>' +
+      A.map(function(a, i){ var s = ser[a.login]; return '<div class="tr" style="border-top:1px solid var(--line)"><span style="color:' + COLORS[i % COLORS.length] + '">' + esc(label(a)) + '</span><span>' + money((a.acc || {}).equity) + '</span><span style="color:' + pc(s.net) + '">' + sgn(s.net) + '</span><span style="text-align:right;color:var(--dn)">' + sgn(s.dd) + '</span></div>'; }).join('') + '</div>' +
+      '<div class="s11 muted">Drawdown = turun terdalam dari puncak equity. Makin kecil makin aman.</div>';
+    return h;
+  }
+
+  // ---------- tab jurnal ----------
+  function allTrades(){
+    var out = [];
+    Object.keys(S.trades).forEach(function(lg){ (S.trades[lg] || []).forEach(function(t){ out.push(Object.assign({ login: lg }, t)); }); });
+    return out.sort(function(a, b){ return b.tout - a.tout; });
+  }
+  function viewJurnal(){
+    var h = '', T = allTrades().filter(function(t){ return S.jAcc === 'all' || t.login === S.jAcc; });
+    var net = T.reduce(function(s, t){ return s + t.net; }, 0), win = T.filter(function(t){ return t.net > 0; }).length;
+    h += '<div style="display:flex;gap:6px;flex-wrap:wrap">' + [['all', 'semua']].concat(S.accounts.map(function(a){ return [a.login, label(a)]; })).map(function(f){
+      var on = S.jAcc === f[0]; return '<button type="button" class="chip" data-jacc="' + esc(f[0]) + '" style="flex:1;min-height:40px;' + (on ? 'border-color:var(--acc);color:var(--acc);background:var(--soft)' : '') + '">' + esc(f[1]) + '</button>'; }).join('') + '</div>';
+    h += '<div style="display:flex;gap:6px">' + [['list', 'daftar trade'], ['heat', 'jam terbaik']].map(function(f){
+      var on = S.jTab === f[0]; return '<button type="button" class="chip" data-jtab="' + f[0] + '" style="flex:1;min-height:40px;' + (on ? 'border-color:var(--acc);color:var(--acc);background:var(--soft)' : '') + '">' + f[1] + '</button>'; }).join('') + '</div>';
+    h += '<div class="s11 muted">' + T.length + ' trade · bersih <b style="color:' + pc(net) + '">' + sgn(net) + '</b> · win ' + (T.length ? Math.round(win / T.length * 100) : 0) + '% (setelah komisi)</div>';
+    if (!T.length) return h + '<div class="empty">' + (S.histAt ? 'Belum ada trade tercatat. Jurnal mulai terisi setelah EA 1.60 menutup posisi.' : 'memuat…') + '</div>';
+    if (S.jTab === 'list') {
+      h += T.slice(0, 80).map(function(t, i){ var open = S.jOpen === i;
+        return '<div class="trade"><button type="button" data-jopen="' + i + '" aria-expanded="' + open + '"><span class="muted">' + hm(t.tout * 1000) + '</span><span><b style="color:' + (t.type === 'BUY' ? 'var(--up)' : 'var(--dn)') + '">' + esc(t.type) + '</b> <span class="muted">' + esc(nameOf(t.login)) + ' · ' + (t.tin ? Math.max(1, Math.round((t.tout - t.tin) / 60)) + ' mnt' : '') + '</span></span><b style="color:' + pc(t.net) + '">' + sgn(t.net) + '</b></button>' +
+          (open ? '<div class="s11" style="border-top:1px solid var(--line);padding:10px 12px;line-height:1.7;color:var(--t2)"><div>' + new Date(t.tout * 1000).toLocaleDateString('id-ID') + ' · masuk ' + price(t.pin) + ' → keluar ' + price(t.pout) + '</div><div>keluar karena: ' + esc(t.exit || '-') + '</div><div>kotor ' + sgn(t.gross) + ' · komisi ' + sgn(t.com) + (t.swap ? ' · swap ' + sgn(t.swap) : '') + '</div><div class="muted" style="margin-top:4px">alasan: ' + esc(t.why || '-') + '</div></div>' : '') + '</div>'; }).join('');
+      return h;
+    }
+    var HV = [], HN = [], HW = [];
+    for (var i = 0; i < 24; i++) { HV.push(0); HN.push(0); HW.push(0); }
+    T.forEach(function(t){ var hr = new Date(t.tout * 1000).getUTCHours(); hr = (hr + 7) % 24; HV[hr] += t.net; HN[hr]++; if (t.net > 0) HW[hr]++; });
+    var best = HV.indexOf(Math.max.apply(null, HV)); if (S.hour < 0) S.hour = best;
+    h += '<div class="sec">// hasil bersih per jam penutupan (WIB)</div><div class="heat">' + HV.map(function(v, hr){
+      var bg = !HN[hr] ? 'var(--soft)' : v > 0 ? 'var(--up)' : 'var(--dn)', fg = !HN[hr] ? 'var(--m)' : 'var(--bg)', op = !HN[hr] ? 1 : Math.min(1, 0.45 + Math.abs(v) / (Math.max.apply(null, HV.map(Math.abs)) || 1) * 0.55);
+      return '<button type="button" data-hour="' + hr + '" aria-label="Jam ' + hr + '" style="background:' + bg + ';color:' + fg + ';opacity:' + op.toFixed(2) + ';border-color:' + (S.hour === hr ? 'var(--warn)' : 'transparent') + ';border-width:2px"><span>' + ('0' + hr).slice(-2) + '</span><span class="s10">' + (HN[hr] ? sgn(v) : '-') + '</span></button>'; }).join('') + '</div>';
+    var sh = S.hour, ses = function(x){ return x >= 5 && x < 14 ? 'sesi Asia' : x >= 14 && x < 19 ? 'sesi London' : 'sesi New York'; };
+    h += '<div class="box" style="border-color:var(--acc)"><b class="s12" style="color:var(--acc)">jam ' + ('0' + sh).slice(-2) + ':00 WIB · ' + ses(sh) + '</b><div class="s12" style="margin-top:4px">' + HN[sh] + ' trade · win ' + (HN[sh] ? Math.round(HW[sh] / HN[sh] * 100) : 0) + '% · bersih <b style="color:' + pc(HV[sh]) + '">' + sgn(HV[sh]) + '</b></div></div>';
+    var SS = { 'sesi Asia (05–14)': [5, 14], 'sesi London (14–19)': [14, 19], 'sesi NY (19–05)': [19, 29] }, rows = [];
+    Object.keys(SS).forEach(function(k){ var v = 0, n = 0, w = 0; for (var x = SS[k][0]; x < SS[k][1]; x++) { var y = x % 24; v += HV[y]; n += HN[y]; w += HW[y]; } rows.push([k, v, n, w]); });
+    var worst = rows.slice().sort(function(a, b){ return a[1] - b[1]; })[0];
+    h += '<div class="box s11" style="line-height:1.8">' + rows.map(function(r){ return '<div><span class="muted">' + r[0] + '</span> <b style="color:' + pc(r[1]) + '">' + sgn(r[1]) + '</b> · ' + r[2] + ' trade · win ' + (r[2] ? Math.round(r[3] / r[2] * 100) : 0) + '%</div>'; }).join('') +
+      (worst[1] < 0 && worst[2] >= 10 ? '<div style="color:var(--warn);margin-top:4px">' + esc(worst[0]) + ' paling sering rugi. Pertimbangkan mematikannya di tab atur.</div>' : '<div class="muted" style="margin-top:4px">Butuh lebih banyak trade (minimal 10 per sesi) untuk saran yang bisa dipercaya.</div>') + '</div>';
+    return h;
+  }
+
+  // ---------- tab atur ----------
+  function viewAtur(){
+    var h = '', a = acc();
+    if (S.err) h += '<div class="warn err">' + esc(S.err) + '</div>';
+    if (!a) return h + '<div class="empty">Belum ada akun.</div>';
+    var ea = a.ea || {}, cur = ea.cfg;
+    if (!cur) return h + '<div class="empty">Akun ini memakai EA v' + esc(ea.ver || '?') + '. Atur dari HP butuh EA versi 1.60.</div>';
+    var c = S.draft[a.login] || JSON.parse(JSON.stringify(cur)), dirty = !!S.draft[a.login];
+    var tg = function(k, l, sub){ var on = !!c[k]; return '<div class="row" style="padding:8px 0;border-bottom:1px solid var(--line)"><div><div class="s12" style="font-weight:700">' + l + '</div><div class="s10 muted">' + sub + '</div></div><button type="button" class="toggle" data-tg="' + k + '" aria-pressed="' + on + '" aria-label="' + l + '" style="background:' + (on ? 'var(--acc)' : 'var(--off)') + '"><i style="left:' + (on ? '28px' : '4px') + '"></i></button></div>'; };
+    var st = function(k, l, step, unit, col){ return '<div class="step"><span>' + l + '</span><span><button type="button" data-dec="' + k + '" data-step="' + step + '" aria-label="Kurangi ' + l + '">−</button><b style="color:' + col + '">' + (unit === '$' ? '$' : '') + (+c[k]).toString() + (unit === 'm' ? ' mnt' : '') + '</b><button type="button" data-inc="' + k + '" data-step="' + step + '" aria-label="Tambah ' + l + '">+</button></span></div>'; };
+    h += '<div class="sec">// mode &amp; filter · ' + esc(label(a)) + '</div><div class="box" style="padding:4px 12px">' +
+      tg('fast', 'Mode cepat', 'hanya indikator M1, sinyal lebih sering') + tg('adx', 'Filter ADX', 'tolak entry saat pasar datar') +
+      tg('ses', 'Hanya sesi London + NY', '14:00–04:00 WIB') + tg('news', 'Jeda saat berita besar', 'kalender ekonomi MT5, berita USD TINGGI') + '</div>';
+    h += '<div class="sec">// angka</div><div class="box" style="padding:4px 12px">' + st('target', 'Target harian', 5, '$', 'var(--up)') + st('loss', 'Batas rugi harian', 1, '$', 'var(--dn)') +
+      st('risk', 'Risiko per entry', 0.5, '$', 'var(--warn)') + st('maxPos', 'Maks. posisi', 1, '', 'var(--t)') + st('adxMin', 'ADX minimal', 1, '', 'var(--t)') + st('newsMin', 'Jeda berita', 15, 'm', 'var(--t2)') + '</div>';
+    var waiting = a.pendingCfg;
+    h += '<button type="button" class="btn" id="sendCfg" style="border-color:' + (dirty ? 'var(--acc)' : 'var(--line)') + ';background:' + (dirty ? 'var(--acc)' : 'var(--card)') + ';color:' + (dirty ? 'var(--onacc)' : 'var(--m)') + '">' + (dirty ? '[ KIRIM KE EA ' + esc(label(a)) + ' ]' : waiting ? 'terkirim ✓ menunggu EA…' : 'belum ada perubahan') + '</button>';
+    h += '<div class="s11 muted">EA menerapkan setelan baru dalam ±30 detik dan menyimpannya. Posisi yang sedang jalan tidak diubah. Kalau Inputs EA diubah di laptop, setelan dari HP diganti oleh Inputs.</div>';
+    if (dirty) h += '<button type="button" class="chip" id="resetCfg" style="min-height:40px">batalkan perubahan</button>';
+    var news = (a.news || []).filter(function(n){ return n.t * 1000 > Date.now() - 3600000; });
+    h += '<div class="sec">// berita USD 7 hari ke depan</div><div class="tbl">' + (news.length ? news.map(function(n){ var d = new Date(n.t * 1000), hi = n.imp === 'high';
+      return '<div style="display:grid;grid-template-columns:86px 1fr auto;gap:8px;align-items:center;padding:9px 12px;border-bottom:1px solid var(--line)"><span class="muted">' + ['Min','Sen','Sel','Rab','Kam','Jum','Sab'][d.getDay()] + ' ' + hm(d) + '</span><span>' + esc(n.name) + '</span><span class="s10" style="font-weight:700;padding:3px 6px;border-radius:4px;color:' + (hi ? 'var(--dn)' : 'var(--warn)') + ';border:1px solid ' + (hi ? 'var(--dn)' : 'var(--warn)') + '">' + (hi ? 'TINGGI' : 'SEDANG') + '</span></div>'; }).join('') :
+      '<div class="s11 muted" style="padding:10px 12px">Belum ada jadwal. EA mengambilnya dari kalender ekonomi MT5 tiap 30 menit.</div>') + '</div>';
+    if (ea.newsPause) h += '<div class="warn">Sedang jeda berita: ' + esc(ea.newsPause) + '</div>';
+    return h;
+  }
 
   function render(){
     var typing = document.activeElement && document.activeElement.tagName === 'INPUT';
-    if (typing && S.view === 'setup') return;
+    if (typing && S.setup) return;
     $('ping').textContent = S.at ? (S.loading ? 'memuat…' : Math.round((Date.now() - S.at) / 1000) + 's lalu') : '';
-    renderPills();
-    $('main').innerHTML = S.view === 'setup' ? viewSetup() : viewMain();
+    renderTop();
+    $('main').innerHTML = S.setup ? viewSetup() : S.view === 'ringkas' ? viewRingkas() : S.view === 'jurnal' ? viewJurnal() : S.view === 'atur' ? viewAtur() : viewAkun();
   }
 
   function sendCmd(cmd){
     var a = acc(); if (!a) return;
-    getJ('POST', 'cmd', { login: a.login, cmd: cmd }).then(function(){ a.pendingCmd = cmd; toast('Perintah terkirim ke ' + label(a)); render(); setTimeout(refresh, 4000); })
-      .catch(function(e){ toast(e.message); });
+    getJ('POST', 'cmd', { login: a.login, cmd: cmd }).then(function(){ a.pendingCmd = cmd; toast('Perintah terkirim ke ' + label(a)); render(); setTimeout(refresh, 4000); }).catch(function(e){ toast(e.message); });
+  }
+  function bump(k, dir, step){
+    var a = acc(); if (!a || !a.ea || !a.ea.cfg) return;
+    var c = S.draft[a.login] || JSON.parse(JSON.stringify(a.ea.cfg));
+    var lim = { target: [0, 100000], loss: [0.5, 100000], risk: [0.1, 100000], maxPos: [1, 10], adxMin: [10, 50], newsMin: [5, 180] }[k];
+    c[k] = Math.min(lim[1], Math.max(lim[0], Math.round((+c[k] + dir * step) * 100) / 100));
+    S.draft[a.login] = c; render();
   }
 
   document.addEventListener('click', function(ev){
     var b = ev.target.closest('button'); if (!b) return;
-    if (b.dataset.sel) { S.sel = b.dataset.sel; S.armed = ''; render(); window.scrollTo(0, 0); return; }
-    if (b.dataset.forget) { var lg = b.dataset.forget; getJ('POST', 'forget', { login: lg }).then(function(){ toast('Akun dihapus dari daftar'); refresh(); }).catch(function(e){ toast(e.message); }); return; }
+    var d = b.dataset;
+    if (d.view) { S.view = d.view; S.armed = ''; render(); window.scrollTo(0, 0); if (d.view === 'ringkas' || d.view === 'jurnal') { S.histAt = 0; refresh(); } return; }
+    if (d.sel) { S.sel = d.sel; S.armed = ''; render(); window.scrollTo(0, 0); return; }
+    if (d.theme) { applyTheme(d.theme); render(); return; }
+    if (d.range) { S.range = +d.range; render(); return; }
+    if (d.hide) { S.hide[d.hide] = !S.hide[d.hide]; render(); return; }
+    if (d.jacc) { S.jAcc = d.jacc; S.jOpen = -1; S.hour = -1; render(); return; }
+    if (d.jtab) { S.jTab = d.jtab; render(); return; }
+    if (d.jopen !== undefined) { S.jOpen = S.jOpen === +d.jopen ? -1 : +d.jopen; render(); return; }
+    if (d.hour !== undefined) { S.hour = +d.hour; render(); return; }
+    if (d.tg) { var a0 = acc(); if (a0 && a0.ea && a0.ea.cfg) { var c0 = S.draft[a0.login] || JSON.parse(JSON.stringify(a0.ea.cfg)); c0[d.tg] = !c0[d.tg]; S.draft[a0.login] = c0; render(); } return; }
+    if (d.dec) { bump(d.dec, -1, +d.step); return; }
+    if (d.inc) { bump(d.inc, 1, +d.step); return; }
+    if (d.forget) { getJ('POST', 'forget', { login: d.forget }).then(function(){ toast('Akun dihapus dari daftar'); refresh(); }).catch(function(e){ toast(e.message); }); return; }
     switch (b.id) {
-      case 'gear': S.view = S.view === 'setup' ? 'main' : 'setup'; S.err = ''; render(); break;
-      case 'cancelSet': S.view = 'main'; render(); break;
+      case 'gear': S.setup = !S.setup; S.err = ''; render(); break;
+      case 'cancelSet': S.setup = false; render(); break;
       case 'connect':
         var u = ($('fUrl').value || '').trim(), k = ($('fKey').value || '').trim();
         if (u && !/^https:\/\//.test(u)) u = 'https://' + u.replace(/^http:\/\//, '');
         if (!u || !k) { $('fErr').textContent = 'Isi alamat server dan kunci monitor.'; return; }
         S.url = u; S.key = k; pref('url', u); pref('key', k); pref('lastEv', '0');
         b.textContent = 'menyambungkan…';
-        getJ('GET', 'accounts').then(function(){ S.view = 'main'; S.err = ''; document.activeElement.blur(); toast('Tersambung'); refresh(); })
+        getJ('GET', 'accounts').then(function(){ S.setup = false; S.err = ''; document.activeElement.blur(); toast('Tersambung'); refresh(); })
           .catch(function(e){ S.err = e.message; document.activeElement.blur(); render(); });
         break;
       case 'watch':
@@ -231,16 +392,22 @@ button{font-family:inherit;cursor:pointer}
         if (S.armed !== a2.login) { S.armed = a2.login; render(); setTimeout(function(){ if (S.armed === a2.login) { S.armed = ''; render(); } }, 4000); }
         else { S.armed = ''; sendCmd('closeall'); }
         break;
+      case 'sendCfg':
+        var a3 = acc(); if (!a3 || !S.draft[a3.login]) return;
+        getJ('POST', 'config', { login: a3.login, cfg: S.draft[a3.login] }).then(function(){ delete S.draft[a3.login]; a3.pendingCfg = true; toast('Setelan terkirim ke ' + label(a3)); render(); setTimeout(refresh, 4000); })
+          .catch(function(e){ toast(e.message); });
+        break;
+      case 'resetCfg': var a4 = acc(); if (a4) { delete S.draft[a4.login]; render(); } break;
     }
   });
 
   S.url = pref('url'); S.key = pref('key'); S.watch = pref('watch') === '1';
-  if (AND && AND.setBarColor) AND.setBarColor('#000000', false);
-  if (!S.url || !S.key) S.view = 'setup';
+  applyTheme(pref('theme') || 'green');
+  if (!S.url || !S.key) S.setup = true;
   render(); refresh();
   if (S.watch && AND && AND.startWatch) AND.startWatch();
   setInterval(function(){ if (document.visibilityState !== 'hidden') refresh(); }, 15000);
-  setInterval(function(){ if (S.view === 'main' && !(document.activeElement && document.activeElement.tagName === 'INPUT')) $('ping').textContent = S.at ? Math.round((Date.now() - S.at) / 1000) + 's lalu' : ''; }, 1000);
+  setInterval(function(){ if (!S.setup && !(document.activeElement && document.activeElement.tagName === 'INPUT')) $('ping').textContent = S.at ? Math.round((Date.now() - S.at) / 1000) + 's lalu' : ''; }, 1000);
   setTimeout(function(){ if (AND && AND.checkUpdate) AND.checkUpdate(false); }, 2500);
 })();
 </script>
