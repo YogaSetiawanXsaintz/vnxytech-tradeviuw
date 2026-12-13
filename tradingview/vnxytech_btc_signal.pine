@@ -1,0 +1,318 @@
+//@version=5
+// vnxytech BTC M1 Signal — logika sinyal yang sama dengan EA vnxytech_Trail, disesuaikan untuk BTCUSDT.
+// Pasang di chart BTCUSDT (mis. BINANCE:BTCUSDT) timeframe 1 menit. Pasar 24/7. One step to the next step.
+indicator("vnxytech BTC M1 Signal", shorttitle = "vnxytech BTC", overlay = true, max_labels_count = 500)
+
+// ---------------- Inputs (sama dengan Inputs EA) ----------------
+gM = "Mode sinyal"
+fastMode  = input.bool(false, "MODE CEPAT (hanya indikator M1)", group = gM)
+fastUseH1 = input.bool(false, "Mode cepat: wajib searah tren H1", group = gM)
+volMult   = input.float(1.2, "Mode cepat: volume minimal x rata-rata 20 candle", step = 0.1, group = gM)
+sessOnly  = input.bool(false, "Hanya sesi London + New York (14:00-04:00 WIB)", group = gM)
+
+gI = "Menu indikator mode cepat (true = dipakai)"
+useEMA  = input.bool(true,  "[lama] EMA 8/21/50 berjajar", group = gI)
+useRSI  = input.bool(true,  "[lama] RSI 14 di zona (BUY 50-75, SELL 25-50)", group = gI)
+useCH   = input.bool(true,  "[lama] CHoCH/BOS searah dalam 15 candle", group = gI)
+useVol  = input.bool(true,  "[lama] Volume di atas rata-rata", group = gI)
+useADX  = input.bool(false, "[baru] ADX 14: tren kuat + DI searah", group = gI)
+adxMin  = input.float(20, "[baru] ADX minimal", group = gI)
+useST   = input.bool(false, "[baru] Supertrend (ATR 10 x 3) searah", group = gI)
+useMACD = input.bool(false, "[baru] MACD histogram searah", group = gI)
+useVWAP = input.bool(false, "[baru] Harga di atas/bawah VWAP harian", group = gI)
+useHA   = input.bool(false, "[baru] 2 candle Heikin Ashi searah", group = gI)
+
+gS = "Simulasi posisi BTC (seperti EA trailing, ambang pakai ATR)"
+showSim    = input.bool(true, "Tampilkan entry, SL, trailing dan hasil", group = gS)
+showAll    = input.bool(false, "Tampilkan juga semua candle yang lolos sinyal (segitiga kecil)", group = gS)
+qty        = input.float(0.01, "Ukuran posisi (BTC), mis. 0.01 BTC", step = 0.001, minval = 0.0001, group = gS)
+feePct     = input.float(0.05, "Fee exchange per sisi (%), spot ±0.1, futures ±0.05", step = 0.01, minval = 0, group = gS)
+slAtr      = input.float(2.0, "SL darurat = berapa kali ATR M1", step = 0.1, group = gS)
+maxRisk    = input.float(3.0, "Risiko maksimal per entry ($), 0 = tanpa batas", step = 0.5, group = gS)
+beTrig     = input.float(1.0, "Geser SL ke impas setelah profit = x ATR", step = 0.1, group = gS)
+beLock     = input.float(0.15, "Profit yang dikunci saat impas = x ATR", step = 0.05, group = gS)
+trailStart = input.float(1.5, "Trailing mulai setelah profit = x ATR", step = 0.1, group = gS)
+swingBars  = input.int(5, "Trailing: high/low dari berapa candle", minval = 2, group = gS)
+gapBars    = input.int(3, "Jeda minimal antar entry (candle)", minval = 1, group = gS)
+reentry    = input.bool(true, "Masuk ulang kalau posisi untung tertutup tapi tren lanjut", group = gS)
+
+gD = "Filter harian (hari dihitung mulai 07:00 WIB, sama dengan EA)"
+showDay  = input.int(0, "Statistik hari ke- (0 = hari ini, 1 = kemarin, 2 = lusa kemarin, ...)", minval = 0, maxval = 60, group = gD)
+useDaily = input.bool(true, "Terapkan target & batas rugi harian seperti EA", group = gD)
+dTarget  = input.float(25, "Target profit harian ($, setelah fee), 0 = mati", step = 1, group = gD)
+dLoss    = input.float(10, "Batas rugi harian ($)", step = 1, group = gD)
+showDayBg = input.bool(false, "Warnai latar hari yang dipilih", group = gD)
+
+// ---------------- Indikator ----------------
+f_trend() =>
+    m1 = ta.sma(close, 20)
+    m2 = ta.sma(close, 50)
+    close > m1 and m1 > m2 ? 1 : close < m1 and m1 < m2 ? -1 : 0
+
+trM1 = f_trend()
+// tren M15 & H1 dari candle yang SUDAH tutup (tidak repaint), seperti EA
+t15 = request.security(syminfo.tickerid, "15", f_trend()[1], lookahead = barmerge.lookahead_on)
+t60 = request.security(syminfo.tickerid, "60", f_trend()[1], lookahead = barmerge.lookahead_on)
+
+rsi = ta.rsi(close, 14)
+[macdL, sigL, hist] = ta.macd(close, 12, 26, 9)
+atr = ta.atr(14)
+e8  = ta.ema(close, 8)
+e21 = ta.ema(close, 21)
+e50 = ta.ema(close, 50)
+volAvg = ta.sma(volume, 20)[1]
+vr = volAvg > 0 ? volume / volAvg : 0.0
+[diP, diM, adx] = ta.dmi(14, 14)
+[stVal, stRaw] = ta.supertrend(3, 10)
+vw = ta.vwap(hlc3)
+swHi = ta.highest(high, swingBars)
+swLo = ta.lowest(low, swingBars)
+
+// Heikin Ashi
+haC = (open + high + low + close) / 4
+var float haO = na
+haO := na(haO[1]) ? (open + close) / 2 : (haO[1] + haC[1]) / 2
+haD1 = haC > haO ? 1 : haC < haO ? -1 : 0
+haDir = haD1 == haD1[1] ? haD1 : 0
+
+// BOS / CHoCH (swing 3 candle kiri-kanan, sama dengan EA)
+ph = ta.pivothigh(high, 3, 3)
+pl = ta.pivotlow(low, 3, 3)
+var float sH = na
+var float sL = na
+var bool uH = true
+var bool uL = true
+var int lastD = 0
+var int lastB = -100000
+if not na(ph)
+    sH := ph
+    uH := false
+if not na(pl)
+    sL := pl
+    uL := false
+if not na(sH) and not uH and close > sH
+    lastD := 1
+    lastB := bar_index
+    uH := true
+if not na(sL) and not uL and close < sL
+    lastD := -1
+    lastB := bar_index
+    uL := true
+evN = bar_index - lastB <= 20 ? lastD : 0
+evF = bar_index - lastB <= 15 ? lastD : 0
+
+// ---------------- Mode normal (skor) ----------------
+rsiS  = na(rsi) or rsi > 70 or rsi < 30 ? 0 : rsi >= 50 ? 1 : -1
+score = trM1 + (hist > 0 ? 1 : -1) + rsiS + evN
+wN0 = score >= 2 and trM1 >= 0 and t15 != -1 ? 1 : score <= -2 and trM1 <= 0 and t15 != 1 ? -1 : 0
+wantN = wN0 != 0 and t60 == wN0 ? wN0 : 0
+
+// ---------------- Mode cepat ----------------
+emaDir = close > e8 and e8 > e21 and e21 > e50 ? 1 : close < e8 and e8 < e21 and e21 < e50 ? -1 : 0
+adxDir = diP > diM ? 1 : diP < diM ? -1 : 0
+stDir  = stRaw < 0 ? 1 : -1
+mcDir  = hist > 0 ? 1 : -1
+vwDir  = close > vw ? 1 : close < vw ? -1 : 0
+wF0 = useEMA ? emaDir : useST ? stDir : useADX ? adxDir : useMACD ? mcDir : useVWAP ? vwDir : useHA ? haDir : 0
+okEMA = not useEMA or emaDir == wF0
+okRSI = not useRSI or (wF0 > 0 ? rsi >= 50 and rsi <= 75 : rsi <= 50 and rsi >= 25)
+okCH  = not useCH or evF == wF0
+okVol = not useVol or vr >= volMult
+okADX = not useADX or (adx >= adxMin and adxDir == wF0)
+okST  = not useST or stDir == wF0
+okMC  = not useMACD or mcDir == wF0
+okVW  = not useVWAP or vwDir == wF0
+okHA  = not useHA or haDir == wF0
+okH1  = not fastUseH1 or t60 == wF0
+wantF = wF0 != 0 and okEMA and okRSI and okCH and okVol and okADX and okST and okMC and okVW and okHA and okH1 ? wF0 : 0
+
+// sesi dinilai pada jam penutupan candle (UTC), seperti EA
+hUtc = hour(time_close, "UTC")
+sesOk = not sessOnly or (hUtc >= 7 and hUtc < 21)
+want = sesOk ? (fastMode ? wantF : wantN) : 0
+
+plotshape(showAll and want == 1, "Lolos BUY", shape.triangleup, location.belowbar, color.new(#00E04B, 40), size = size.tiny)
+plotshape(showAll and want == -1, "Lolos SELL", shape.triangledown, location.abovebar, color.new(#FF5C7A, 40), size = size.tiny)
+
+// ---------------- Simulasi posisi seperti EA trailing ----------------
+var int pdir = 0
+var float pEntry = na
+var float pSl = na
+var float pAtr = na
+var bool safe = false
+var int pend = 0
+var bool pendRe = false
+var int lastEntry = -100000
+var int reDir = 0
+var int reUntil = -1
+var float simNet = 0.0
+var int simN = 0
+var int simW = 0
+bool sigBuy = false
+bool sigSell = false
+var int haltDay = -1
+dk = int(math.floor(time / 86400000))   // nomor hari UTC = mulai 07:00 WIB
+var dKeys = array.new_int()
+var dNet  = array.new_float()
+var dN    = array.new_int()
+var dW    = array.new_int()
+f_rec(float r) =>
+    i = array.indexof(dKeys, dk)
+    if i < 0
+        array.push(dKeys, dk)
+        array.push(dNet, 0.0)
+        array.push(dN, 0)
+        array.push(dW, 0)
+        i := array.size(dKeys) - 1
+    array.set(dNet, i, array.get(dNet, i) + r)
+    array.set(dN, i, array.get(dN, i) + 1)
+    array.set(dW, i, array.get(dW, i) + (r > 0 ? 1 : 0))
+f_dayNet(int k) =>
+    i = array.indexof(dKeys, k)
+    i < 0 ? 0.0 : array.get(dNet, i)
+
+f_close(float px, string why) =>
+    r = (px - pEntry) * pdir * qty - (px + pEntry) * qty * feePct / 100
+    pc = (px - pEntry) * pdir / pEntry * 100
+    if showSim
+        label.new(bar_index, px, (r >= 0 ? "+$" : "-$") + str.tostring(math.abs(r), "#.##") + " (" + (pc >= 0 ? "+" : "") + str.tostring(pc, "#.##") + "%)\n" + why, style = pdir > 0 ? label.style_label_down : label.style_label_up,
+             color = r >= 0 ? color.new(#00E04B, 15) : color.new(#FF5C7A, 15), textcolor = color.black, size = size.small)
+    r
+
+// 1) entry tertunda dieksekusi di open candle ini (EA masuk saat candle baru dibuka)
+if pend != 0
+    if pdir != 0
+        r0 = f_close(open, "balik arah")
+        f_rec(r0)
+        simNet += r0
+        simN += 1
+        simW += r0 > 0 ? 1 : 0
+    pdir := pend
+    pEntry := open
+    pAtr := atr[1]
+    slD = slAtr * pAtr
+    if maxRisk > 0 and slD * qty > maxRisk
+        slD := maxRisk / qty
+    pSl := pEntry - pdir * slD
+    safe := false
+    lastEntry := bar_index
+    pend := 0
+
+// 2) kelola posisi: SL tersentuh, impas, trailing
+if pdir != 0
+    hit = pdir > 0 ? low <= pSl : high >= pSl
+    if hit
+        r1 = f_close(pSl, safe ? (pSl - pEntry) * pdir > beLock * pAtr * 1.05 ? "trailing SL" : "SL impas" : "SL darurat")
+        f_rec(r1)
+        simNet += r1
+        simN += 1
+        simW += r1 > 0 ? 1 : 0
+        if r1 > 0 and reentry
+            reDir := pdir
+            reUntil := bar_index + 10
+        pdir := 0
+    else
+        fav = pdir > 0 ? high - pEntry : pEntry - low
+        if fav >= beTrig * pAtr
+            be = pEntry + pdir * beLock * pAtr
+            pSl := pdir > 0 ? math.max(pSl, be) : math.min(pSl, be)
+            safe := true
+        if fav >= trailStart * pAtr
+            cand = pdir > 0 ? swLo - 0.2 * atr : swHi + 0.2 * atr
+            if pdir > 0 and cand > pSl and cand < close
+                pSl := cand
+            if pdir < 0 and cand < pSl and cand > close
+                pSl := cand
+
+// 2b) target / batas rugi harian (pakai hasil tertutup + posisi berjalan, seperti equity di EA)
+if useDaily and haltDay != dk
+    flo = pdir != 0 ? (close - pEntry) * pdir * qty - (close + pEntry) * qty * feePct / 100 : 0.0
+    tot = f_dayNet(dk) + flo
+    hitLoss = tot <= -dLoss
+    hitTarget = dTarget > 0 and tot >= dTarget
+    if hitLoss or hitTarget
+        if pdir != 0
+            r2 = f_close(close, hitTarget ? "target harian" : "batas rugi harian")
+            f_rec(r2)
+            simNet += r2
+            simN += 1
+            simW += r2 > 0 ? 1 : 0
+            pdir := 0
+        haltDay := dk
+        pend := 0
+        reDir := 0
+        if showSim
+            label.new(bar_index, hitTarget ? high : low, hitTarget ? "TARGET HARIAN\nistirahat s/d 07:00 WIB" : "BATAS RUGI\nberhenti s/d 07:00 WIB",
+                 style = label.style_label_center, color = hitTarget ? color.new(#F2C94C, 10) : color.new(#FF5C7A, 10), textcolor = color.black, size = size.small)
+
+// 3) sinyal di candle yang sudah tutup -> entry di candle berikutnya
+if barstate.isconfirmed and haltDay != dk
+    if want != 0 and (pdir == 0 ? bar_index - lastEntry >= gapBars : want != pdir)
+        pend := want
+        pendRe := false
+    else if want == 0 and pdir == 0 and reDir != 0 and bar_index <= reUntil and emaDir == reDir
+        pend := reDir
+        pendRe := true
+        reDir := 0
+    if reDir != 0 and bar_index > reUntil
+        reDir := 0
+    if pend != 0
+        sigBuy := pend == 1
+        sigSell := pend == -1
+        label.new(bar_index, pend > 0 ? low : high, (pend > 0 ? "BUY" : "SELL") + (pendRe ? " (ulang)" : ""),
+             style = pend > 0 ? label.style_label_up : label.style_label_down, color = pend > 0 ? #00E04B : #FF5C7A, textcolor = color.black, size = size.small)
+
+lastDk = int(math.floor(last_bar_time / 86400000))   // hari candle terakhir di chart
+selKey = lastDk - showDay
+bgcolor(showDayBg and dk == selKey ? color.new(#F2C94C, 92) : na, title = "Hari yang dipilih")
+plot(showSim and pdir != 0 ? pEntry : na, "Entry", color.new(color.gray, 0), 1, plot.style_linebr)
+plot(showSim and pdir != 0 ? pSl : na, "SL (darurat/impas/trailing)", safe ? #00E04B : #FF5C7A, 2, plot.style_linebr)
+
+alertcondition(sigBuy, "vnxytech BTC BUY", "vnxytech BTC BUY {{ticker}} di {{close}} (entry di candle berikutnya)")
+alertcondition(sigSell, "vnxytech BTC SELL", "vnxytech BTC SELL {{ticker}} di {{close}} (entry di candle berikutnya)")
+alertcondition(sigBuy or sigSell, "vnxytech BTC BUY/SELL", "vnxytech BTC sinyal {{ticker}} di {{close}}")
+
+// ---------------- Panel status (mirip panel EA) ----------------
+var table tb = table.new(position.top_right, 2, 13, bgcolor = color.new(#000000, 15), border_width = 0)
+f_row(int r, string k, string v, color c) =>
+    table.cell(tb, 0, r, k, text_color = #7FB892, text_size = size.small, text_halign = text.align_left)
+    table.cell(tb, 1, r, v, text_color = c, text_size = size.small, text_halign = text.align_left)
+f_ok(bool on, bool ok) => on ? (ok ? "v" : "x") : "-"
+f_dir(int d) => d > 0 ? "naik" : d < 0 ? "turun" : "netral"
+if barstate.islast
+    G = #00E04B
+    R = #FF5C7A
+    f_row(0, "vnxytech BTC", (fastMode ? "MODE CEPAT" : "mode normal") + " · " + str.tostring(qty) + " BTC · ATR " + str.tostring(atr, "#"), G)
+    f_row(1, "sesi", not sessOnly ? "24 jam" : sesOk ? "aktif (London/NY)" : "di luar sesi London/NY", sesOk ? G : R)
+    if fastMode
+        f_row(2, "arah", wF0 > 0 ? "BUY" : wF0 < 0 ? "SELL" : "belum jelas", wF0 != 0 ? G : #B8F5C9)
+        f_row(3, "EMA / RSI", f_ok(useEMA, okEMA) + " / " + f_ok(useRSI, okRSI) + "  (RSI " + str.tostring(rsi, "#") + ")", #D8FFE4)
+        f_row(4, "CHoCH / Vol", f_ok(useCH, okCH) + " / " + f_ok(useVol, okVol) + "  (vol " + str.tostring(vr, "#.#") + "x)", #D8FFE4)
+        f_row(5, "ADX / ST", f_ok(useADX, okADX) + " / " + f_ok(useST, okST) + "  (ADX " + str.tostring(adx, "#") + ")", #D8FFE4)
+        f_row(6, "MACD/VWAP/HA", f_ok(useMACD, okMC) + " / " + f_ok(useVWAP, okVW) + " / " + f_ok(useHA, okHA), #D8FFE4)
+    else
+        f_row(2, "skor M1", str.tostring(score), score >= 2 ? G : score <= -2 ? R : #B8F5C9)
+        f_row(3, "tren M1", f_dir(trM1), #D8FFE4)
+        f_row(4, "tren M15", f_dir(t15), #D8FFE4)
+        f_row(5, "tren H1", f_dir(t60), #D8FFE4)
+        f_row(6, "RSI / CHoCH", str.tostring(rsi, "#") + " / " + f_dir(evN), #D8FFE4)
+    f_row(7, "posisi sim", pdir == 0 ? "tidak ada" : (pdir > 0 ? "BUY " : "SELL ") + str.tostring(pEntry, format.mintick) + (safe ? " (aman)" : ""), pdir == 0 ? #B8F5C9 : G)
+    f_row(8, "SL sim", pdir == 0 ? "-" : str.tostring(pSl, format.mintick), safe ? G : R)
+    i0 = array.indexof(dKeys, selKey)
+    n0 = i0 < 0 ? 0 : array.get(dN, i0)
+    w0 = i0 < 0 ? 0 : array.get(dW, i0)
+    v0 = i0 < 0 ? 0.0 : array.get(dNet, i0)
+    lbl = showDay == 0 ? "hari ini" : str.format_time(selKey * 86400000, "dd MMM", "UTC")
+    f_row(9, lbl, (v0 >= 0 ? "+" : "") + str.tostring(v0, "#.##") + " · " + str.tostring(n0) + " trade · WR " + (n0 > 0 ? str.tostring(w0 * 100 / n0, "#") : "0") + "%", v0 >= 0 ? G : R)
+    float v7 = 0.0
+    int n7 = 0
+    int w7 = 0
+    for j = 0 to 6
+        ij = array.indexof(dKeys, lastDk - j)
+        if ij >= 0
+            v7 += array.get(dNet, ij)
+            n7 += array.get(dN, ij)
+            w7 += array.get(dW, ij)
+    f_row(10, "7 hari", (v7 >= 0 ? "+" : "") + str.tostring(v7, "#.##") + " · " + str.tostring(n7) + " trade · WR " + (n7 > 0 ? str.tostring(w7 * 100 / n7, "#") : "0") + "%", v7 >= 0 ? G : R)
+    f_row(11, "status hari ini", haltDay == lastDk ? "berhenti (target/batas tercapai)" : "jalan · " + (f_dayNet(lastDk) >= 0 ? "+" : "") + str.tostring(f_dayNet(lastDk), "#.##") + " / -" + str.tostring(dLoss) + " / +" + str.tostring(dTarget), haltDay == lastDk ? #F2C94C : G)
+    f_row(12, "hasil sim", str.tostring(simN) + " trade · " + (simNet >= 0 ? "+" : "") + str.tostring(simNet, "#.##") + " · win " + (simN > 0 ? str.tostring(simW * 100 / simN, "#") : "0") + "%", simNet >= 0 ? G : R)
