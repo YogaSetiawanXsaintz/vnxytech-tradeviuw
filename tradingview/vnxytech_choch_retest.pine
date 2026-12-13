@@ -1,0 +1,184 @@
+//@version=5
+// vnxytech CHoCH Retest EMA50
+// Urutan sinyal:
+//   SELL: CHoCH turun -> harga naik lagi menyentuh EMA 50 (retest) -> candle konfirmasi turun -> RSI memotong MA-nya ke bawah -> SELL
+//   BUY : CHoCH naik  -> harga turun lagi menyentuh EMA 50 (retest) -> candle konfirmasi naik  -> RSI memotong MA-nya ke atas  -> BUY
+// One step to the next step.
+indicator("vnxytech CHoCH Retest EMA50", shorttitle = "vnxytech Retest", overlay = true, max_labels_count = 500, max_lines_count = 500, max_boxes_count = 200)
+
+// ---------------- Inputs ----------------
+gS = "Struktur (CHoCH / BOS)"
+swLen    = input.int(5, "Panjang swing (candle kiri & kanan)", minval = 2, maxval = 20, group = gS)
+showBOS  = input.bool(false, "Tampilkan juga garis BOS", group = gS)
+chochSide = input.bool(true, "CHoCH harus terjadi di sisi EMA 50 yang benar", group = gS, tooltip = "SELL: candle CHoCH ditutup di bawah EMA 50. BUY: di atas EMA 50.")
+
+gE = "Retest EMA"
+emaLen   = input.int(50, "Periode EMA", minval = 5, group = gE)
+tolAtr   = input.float(0.3, "Toleransi sentuhan (x ATR)", step = 0.05, minval = 0, group = gE, tooltip = "Harga dianggap menyentuh EMA kalau jaraknya kurang dari toleransi ini.")
+maxWait  = input.int(60, "Batas menunggu retest setelah CHoCH (candle)", minval = 5, group = gE)
+confWin  = input.int(8, "Batas menunggu candle konfirmasi setelah retest (candle)", minval = 1, group = gE)
+
+gC = "Candle konfirmasi"
+confType = input.string("Engulfing atau pin bar", "Jenis konfirmasi", options = ["Close balik dari EMA", "Engulfing", "Engulfing atau pin bar"], group = gC)
+wickRatio = input.float(1.5, "Pin bar: ekor minimal x badan", step = 0.1, group = gC)
+
+gR = "RSI"
+rsiLen  = input.int(14, "Periode RSI", group = gR)
+rsiMaL  = input.int(9, "Periode MA RSI (SMA)", group = gR)
+rsiTol  = input.float(5, "Toleransi dari 50 (SELL: RSI < 50+x, BUY: RSI > 50-x)", step = 1, group = gR)
+rsiLook = input.int(3, "RSI memotong MA-nya dalam berapa candle terakhir", minval = 1, group = gR)
+
+gT = "SL / TP"
+showSLTP = input.bool(true, "Gambar SL & TP", group = gT)
+slBuf    = input.float(0.2, "Jarak SL dari ujung retest (x ATR)", step = 0.05, group = gT)
+tp1R     = input.float(1.0, "TP1 (R)", step = 0.5, group = gT)
+tp2R     = input.float(2.0, "TP2 (R)", step = 0.5, group = gT)
+lineLen  = input.int(25, "Panjang garis (candle)", minval = 5, group = gT)
+showTbl  = input.bool(true, "Tampilkan panel status", group = gT)
+
+// ---------------- Hitung ----------------
+ema   = ta.ema(close, emaLen)
+atr   = ta.atr(14)
+rsi   = ta.rsi(close, rsiLen)
+rsiMa = ta.sma(rsi, rsiMaL)
+bsDn  = ta.barssince(ta.crossunder(rsi, rsiMa))
+bsUp  = ta.barssince(ta.crossover(rsi, rsiMa))
+plot(ema, "EMA", #31C6E8, 2)
+
+body = math.abs(close - open)
+upW  = high - math.max(open, close)
+loW  = math.min(open, close) - low
+bearEng = close < open and close[1] > open[1] and open >= close[1] and close <= open[1]
+bullEng = close > open and close[1] < open[1] and open <= close[1] and close >= open[1]
+bearPin = close < open and upW >= body * wickRatio
+bullPin = close > open and loW >= body * wickRatio
+bearPat = confType == "Close balik dari EMA" ? close < open : confType == "Engulfing" ? bearEng : bearEng or bearPin
+bullPat = confType == "Close balik dari EMA" ? close > open : confType == "Engulfing" ? bullEng : bullEng or bullPin
+rsiSell = rsi < rsiMa and rsi < 50 + rsiTol and bsDn <= rsiLook
+rsiBuy  = rsi > rsiMa and rsi > 50 - rsiTol and bsUp <= rsiLook
+
+// ---------------- Struktur: swing, BOS, CHoCH ----------------
+ph = ta.pivothigh(high, swLen, swLen)
+pl = ta.pivotlow(low, swLen, swLen)
+var float lastPH = na
+var int lastPHb = na
+var bool phUsed = true
+var float lastPL = na
+var int lastPLb = na
+var bool plUsed = true
+var int trend = 0
+if not na(ph)
+    lastPH := ph
+    lastPHb := bar_index - swLen
+    phUsed := false
+if not na(pl)
+    lastPL := pl
+    lastPLb := bar_index - swLen
+    plUsed := false
+
+chochUp = false
+chochDn = false
+if not na(lastPH) and not phUsed and close > lastPH
+    isCh = trend != 1
+    if isCh or showBOS
+        line.new(lastPHb, lastPH, bar_index, lastPH, color = isCh ? #00E04B : color.new(#00E04B, 50), width = 1)
+        label.new(math.round((lastPHb + bar_index) / 2), lastPH, isCh ? "CHoCH" : "BOS", style = label.style_none, textcolor = isCh ? #00E04B : color.new(#00E04B, 40), size = size.small)
+    chochUp := isCh
+    trend := 1
+    phUsed := true
+if not na(lastPL) and not plUsed and close < lastPL
+    isCh = trend != -1
+    if isCh or showBOS
+        line.new(lastPLb, lastPL, bar_index, lastPL, color = isCh ? #FF5C7A : color.new(#FF5C7A, 50), width = 1)
+        label.new(math.round((lastPLb + bar_index) / 2), lastPL, isCh ? "CHoCH" : "BOS", style = label.style_label_up, color = color.new(#000000, 100), textcolor = isCh ? #FF5C7A : color.new(#FF5C7A, 40), size = size.small)
+    chochDn := isCh
+    trend := -1
+    plUsed := true
+
+// ---------------- Setup: CHoCH -> retest EMA -> konfirmasi + RSI ----------------
+var int sDir = 0          // 1 = menunggu BUY, -1 = menunggu SELL
+var int sBar = na
+var float sInval = na     // SELL batal kalau close di atas ini (swing high sebelum CHoCH); BUY kebalikannya
+var bool sRet = false
+var int retBar = na
+var float retHi = na
+var float retLo = na
+buySig = false
+sellSig = false
+retestNow = false
+
+if chochDn and (not chochSide or close < ema)
+    sDir := -1
+    sBar := bar_index
+    sInval := lastPH
+    sRet := false
+if chochUp and (not chochSide or close > ema)
+    sDir := 1
+    sBar := bar_index
+    sInval := lastPL
+    sRet := false
+
+if sDir != 0 and bar_index > sBar
+    // batal kalau terlalu lama atau struktur rusak
+    if bar_index - sBar > maxWait and not sRet
+        sDir := 0
+    else if (sDir == -1 and not na(sInval) and close > sInval) or (sDir == 1 and not na(sInval) and close < sInval)
+        sDir := 0
+    else
+        touch = sDir == -1 ? high >= ema - tolAtr * atr : low <= ema + tolAtr * atr
+        if touch and not sRet
+            sRet := true
+            retBar := bar_index
+            retHi := high
+            retLo := low
+            retestNow := true
+        if sRet
+            retHi := math.max(retHi, high)
+            retLo := math.min(retLo, low)
+            if bar_index - retBar > confWin
+                sDir := 0
+            else
+                okSell = sDir == -1 and bearPat and close < ema and rsiSell
+                okBuy  = sDir == 1 and bullPat and close > ema and rsiBuy
+                if okSell or okBuy
+                    d = okSell ? -1 : 1
+                    sellSig := okSell
+                    buySig := okBuy
+                    box.new(retBar - 1, retHi, bar_index + 1, retLo, border_color = color.new(color.white, 10), bgcolor = color.new(color.white, 100), border_width = 1)
+                    label.new(bar_index, d < 0 ? high : low, d < 0 ? "SELL" : "BUY", style = d < 0 ? label.style_label_down : label.style_label_up,
+                         color = d < 0 ? #FF5C7A : #00E04B, textcolor = color.black, size = size.normal)
+                    if showSLTP
+                        sl = d < 0 ? retHi + slBuf * atr : retLo - slBuf * atr
+                        r = math.abs(close - sl)
+                        t1 = close + d * r * tp1R
+                        t2 = close + d * r * tp2R
+                        line.new(bar_index, close, bar_index + lineLen, close, color = color.new(color.gray, 0), style = line.style_dotted)
+                        line.new(bar_index, sl, bar_index + lineLen, sl, color = #FF5C7A, width = 1)
+                        line.new(bar_index, t1, bar_index + lineLen, t1, color = #00E04B, style = line.style_dashed)
+                        line.new(bar_index, t2, bar_index + lineLen, t2, color = #00E04B, width = 1)
+                        label.new(bar_index + lineLen, sl, "SL " + str.tostring(sl, format.mintick), style = label.style_label_left, color = color.new(#FF5C7A, 20), textcolor = color.black, size = size.tiny)
+                        label.new(bar_index + lineLen, t1, "TP1 " + str.tostring(t1, format.mintick), style = label.style_label_left, color = color.new(#00E04B, 30), textcolor = color.black, size = size.tiny)
+                        label.new(bar_index + lineLen, t2, "TP2 " + str.tostring(t2, format.mintick), style = label.style_label_left, color = color.new(#00E04B, 10), textcolor = color.black, size = size.tiny)
+                    sDir := 0
+
+plotshape(retestNow, "Retest EMA", shape.circle, location.abovebar, color.new(#F2C94C, 0), size = size.tiny)
+
+// ---------------- Alert ----------------
+alertcondition(buySig, "vnxytech Retest BUY", "{{ticker}} BUY: CHoCH naik + retest EMA + konfirmasi + RSI, harga {{close}}")
+alertcondition(sellSig, "vnxytech Retest SELL", "{{ticker}} SELL: CHoCH turun + retest EMA + konfirmasi + RSI, harga {{close}}")
+alertcondition(buySig or sellSig, "vnxytech Retest BUY/SELL", "{{ticker}} sinyal retest di {{close}}")
+alertcondition(chochUp or chochDn, "CHoCH baru", "{{ticker}} CHoCH baru di {{close}}")
+alertcondition(retestNow, "Retest EMA", "{{ticker}} retest EMA setelah CHoCH, tunggu candle konfirmasi")
+
+// ---------------- Panel status ----------------
+var table tb = table.new(position.top_right, 2, 4, bgcolor = color.new(#000000, 20))
+if showTbl and barstate.islast
+    st = sDir == 0 ? "menunggu CHoCH baru" : not sRet ? (sDir < 0 ? "CHoCH turun · tunggu harga naik ke EMA " : "CHoCH naik · tunggu harga turun ke EMA ") + str.tostring(emaLen) + " (" + str.tostring(bar_index - sBar) + "/" + str.tostring(maxWait) + ")" : "retest · tunggu candle konfirmasi + RSI (" + str.tostring(bar_index - retBar) + "/" + str.tostring(confWin) + ")"
+    table.cell(tb, 0, 0, "vnxytech", text_color = #7FB892, text_size = size.small)
+    table.cell(tb, 1, 0, st, text_color = sDir == 0 ? #B8F5C9 : #F2C94C, text_size = size.small)
+    table.cell(tb, 0, 1, "struktur", text_color = #7FB892, text_size = size.small)
+    table.cell(tb, 1, 1, trend == 1 ? "naik" : trend == -1 ? "turun" : "-", text_color = trend == 1 ? #00E04B : trend == -1 ? #FF5C7A : #B8F5C9, text_size = size.small)
+    table.cell(tb, 0, 2, "RSI / MA", text_color = #7FB892, text_size = size.small)
+    table.cell(tb, 1, 2, str.tostring(rsi, "#.#") + " / " + str.tostring(rsiMa, "#.#") + (rsi > rsiMa ? " (di atas)" : " (di bawah)"), text_color = rsi > rsiMa ? #00E04B : #FF5C7A, text_size = size.small)
+    table.cell(tb, 0, 3, "harga vs EMA", text_color = #7FB892, text_size = size.small)
+    table.cell(tb, 1, 3, close > ema ? "di atas EMA " + str.tostring(emaLen) : "di bawah EMA " + str.tostring(emaLen), text_color = close > ema ? #00E04B : #FF5C7A, text_size = size.small)
