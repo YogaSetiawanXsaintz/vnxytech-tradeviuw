@@ -30,7 +30,7 @@ ma3On = input.bool(true, "MA 3", inline = "m3", group = gM)
 ma3T  = input.string("EMA", "", options = ["EMA", "SMA", "WMA", "RMA", "HMA"], inline = "m3", group = gM)
 ma3L  = input.int(50, "", minval = 1, inline = "m3", group = gM)
 ma3C  = input.color(#6BB8FF, "", inline = "m3", group = gM)
-ribbon  = input.bool(true, "Warnai area di antara MA saat berjajar", group = gM)
+ribbon  = input.bool(true, "Warnai latar chart saat MA berjajar", group = gM)
 markAln = input.bool(true, "Tandai saat MA mulai berjajar (▲ ▼)", group = gM)
 showTbl = input.bool(true, "Tampilkan panel status", group = gM)
 
@@ -58,10 +58,10 @@ plotshape(ta.crossover(rsi, 50), "RSI naik melewati 50", shape.circle, location.
 plotshape(ta.crossunder(rsi, 50), "RSI turun melewati 50", shape.circle, location.top, #FF5C7A, size = size.tiny)
 
 // ---------------- MA di chart harga (force_overlay) ----------------
-p1 = plot(ma1On ? m1 : na, "MA 1", ma1C, 2, force_overlay = true)
-p2 = plot(ma2On ? m2 : na, "MA 2", ma2C, 2, force_overlay = true)
-p3 = plot(ma3On ? m3 : na, "MA 3", ma3C, 2, force_overlay = true)
-fill(p1, p3, ribbon and aln == 1 ? color.new(#00E04B, 88) : ribbon and aln == -1 ? color.new(#FF5C7A, 88) : na, "Area berjajar")
+plot(ma1On ? m1 : na, "MA 1", ma1C, 2, force_overlay = true)
+plot(ma2On ? m2 : na, "MA 2", ma2C, 2, force_overlay = true)
+plot(ma3On ? m3 : na, "MA 3", ma3C, 2, force_overlay = true)
+bgcolor(ribbon and aln == 1 ? color.new(#00E04B, 93) : ribbon and aln == -1 ? color.new(#FF5C7A, 93) : na, title = "Latar saat MA berjajar", force_overlay = true)
 plotshape(markAln and aln == 1 and aln[1] != 1, "MA mulai berjajar naik", shape.triangleup, location.belowbar, #00E04B, size = size.tiny, force_overlay = true)
 plotshape(markAln and aln == -1 and aln[1] != -1, "MA mulai berjajar turun", shape.triangledown, location.abovebar, #FF5C7A, size = size.tiny, force_overlay = true)
 
