@@ -1,0 +1,86 @@
+//@version=5
+// vnxytech RSI + MA — RSI di panel bawah (dengan MA-nya), 3 moving average langsung di chart harga.
+// Bawaan sama dengan EA vnxytech: RSI 14, zona BUY 50-75 / SELL 25-50, EMA 8 · 21 · 50. One step to the next step.
+indicator("vnxytech RSI + MA", shorttitle = "vnxytech RSI+MA", overlay = false)
+
+// ---------------- RSI ----------------
+gR = "RSI"
+rsiLen  = input.int(14, "Periode RSI", minval = 2, group = gR)
+rsiSrc  = input.source(close, "Sumber harga", group = gR)
+rsiMaOn = input.bool(true, "Tampilkan MA dari RSI", group = gR)
+rsiMaT  = input.string("SMA", "Jenis MA RSI", options = ["SMA", "EMA", "WMA", "RMA"], group = gR)
+rsiMaL  = input.int(9, "Periode MA RSI", minval = 1, group = gR)
+lvHi    = input.float(70, "Batas jenuh beli (overbought)", group = gR)
+lvLo    = input.float(30, "Batas jenuh jual (oversold)", group = gR)
+zoneOn  = input.bool(true, "Warnai zona EA (BUY 50-75, SELL 25-50)", group = gR)
+
+// ---------------- MA di chart ----------------
+gM = "Moving average di chart harga"
+f_ma(string t, float src, int len) =>
+    t == "EMA" ? ta.ema(src, len) : t == "SMA" ? ta.sma(src, len) : t == "WMA" ? ta.wma(src, len) : t == "RMA" ? ta.rma(src, len) : ta.hma(src, len)
+ma1On = input.bool(true, "MA 1", inline = "m1", group = gM)
+ma1T  = input.string("EMA", "", options = ["EMA", "SMA", "WMA", "RMA", "HMA"], inline = "m1", group = gM)
+ma1L  = input.int(8, "", minval = 1, inline = "m1", group = gM)
+ma1C  = input.color(#00E04B, "", inline = "m1", group = gM)
+ma2On = input.bool(true, "MA 2", inline = "m2", group = gM)
+ma2T  = input.string("EMA", "", options = ["EMA", "SMA", "WMA", "RMA", "HMA"], inline = "m2", group = gM)
+ma2L  = input.int(21, "", minval = 1, inline = "m2", group = gM)
+ma2C  = input.color(#F2C94C, "", inline = "m2", group = gM)
+ma3On = input.bool(true, "MA 3", inline = "m3", group = gM)
+ma3T  = input.string("EMA", "", options = ["EMA", "SMA", "WMA", "RMA", "HMA"], inline = "m3", group = gM)
+ma3L  = input.int(50, "", minval = 1, inline = "m3", group = gM)
+ma3C  = input.color(#6BB8FF, "", inline = "m3", group = gM)
+ribbon  = input.bool(true, "Warnai area di antara MA saat berjajar", group = gM)
+markAln = input.bool(true, "Tandai saat MA mulai berjajar (▲ ▼)", group = gM)
+showTbl = input.bool(true, "Tampilkan panel status", group = gM)
+
+// ---------------- Hitung ----------------
+rsi   = ta.rsi(rsiSrc, rsiLen)
+rsiMa = f_ma(rsiMaT, rsi, rsiMaL)
+m1 = f_ma(ma1T, close, ma1L)
+m2 = f_ma(ma2T, close, ma2L)
+m3 = f_ma(ma3T, close, ma3L)
+aln = close > m1 and m1 > m2 and m2 > m3 ? 1 : close < m1 and m1 < m2 and m2 < m3 ? -1 : 0
+rsiZone = rsi >= 50 and rsi <= 75 ? 1 : rsi <= 50 and rsi >= 25 ? -1 : 0
+
+// ---------------- Panel RSI ----------------
+rsiCol = rsi > lvHi ? #FF5C7A : rsi < lvLo ? #6BB8FF : rsi >= 50 ? #00E04B : #FF8FA6
+hHi  = hline(lvHi, "Overbought", color.new(#FF5C7A, 40), hline.style_dashed)
+hMid = hline(50, "Tengah 50", color.new(#D8FFE4, 55), hline.style_dotted)
+hLo  = hline(lvLo, "Oversold", color.new(#6BB8FF, 40), hline.style_dashed)
+h75  = hline(75, "Batas zona BUY EA", color.new(#00E04B, 85), hline.style_dotted, display = zoneOn ? display.all : display.none)
+h25  = hline(25, "Batas zona SELL EA", color.new(#FF5C7A, 85), hline.style_dotted, display = zoneOn ? display.all : display.none)
+fill(hMid, h75, color.new(#00E04B, zoneOn ? 92 : 100), "Zona BUY EA")
+fill(h25, hMid, color.new(#FF5C7A, zoneOn ? 92 : 100), "Zona SELL EA")
+plot(rsi, "RSI", rsiCol, 2)
+plot(rsiMaOn ? rsiMa : na, "MA RSI", color.new(#F2C94C, 0), 1)
+plotshape(ta.crossover(rsi, 50), "RSI naik melewati 50", shape.circle, location.bottom, #00E04B, size = size.tiny)
+plotshape(ta.crossunder(rsi, 50), "RSI turun melewati 50", shape.circle, location.top, #FF5C7A, size = size.tiny)
+
+// ---------------- MA di chart harga (force_overlay) ----------------
+p1 = plot(ma1On ? m1 : na, "MA 1", ma1C, 2, force_overlay = true)
+p2 = plot(ma2On ? m2 : na, "MA 2", ma2C, 2, force_overlay = true)
+p3 = plot(ma3On ? m3 : na, "MA 3", ma3C, 2, force_overlay = true)
+fill(p1, p3, ribbon and aln == 1 ? color.new(#00E04B, 88) : ribbon and aln == -1 ? color.new(#FF5C7A, 88) : na, "Area berjajar")
+plotshape(markAln and aln == 1 and aln[1] != 1, "MA mulai berjajar naik", shape.triangleup, location.belowbar, #00E04B, size = size.tiny, force_overlay = true)
+plotshape(markAln and aln == -1 and aln[1] != -1, "MA mulai berjajar turun", shape.triangledown, location.abovebar, #FF5C7A, size = size.tiny, force_overlay = true)
+
+// ---------------- Alert ----------------
+alertcondition(ta.crossover(rsi, 50), "RSI naik melewati 50", "{{ticker}}: RSI naik melewati 50")
+alertcondition(ta.crossunder(rsi, 50), "RSI turun melewati 50", "{{ticker}}: RSI turun melewati 50")
+alertcondition(ta.crossover(rsi, rsiMa), "RSI memotong MA-nya ke atas", "{{ticker}}: RSI memotong MA ke atas")
+alertcondition(ta.crossunder(rsi, rsiMa), "RSI memotong MA-nya ke bawah", "{{ticker}}: RSI memotong MA ke bawah")
+alertcondition(aln == 1 and aln[1] != 1, "MA mulai berjajar naik", "{{ticker}}: MA berjajar naik di {{close}}")
+alertcondition(aln == -1 and aln[1] != -1, "MA mulai berjajar turun", "{{ticker}}: MA berjajar turun di {{close}}")
+
+// ---------------- Panel status ----------------
+var table tb = table.new(position.top_right, 2, 4, bgcolor = color.new(#000000, 15), force_overlay = true)
+if showTbl and barstate.islast
+    table.cell(tb, 0, 0, "RSI " + str.tostring(rsiLen), text_color = #7FB892, text_size = size.small)
+    table.cell(tb, 1, 0, str.tostring(rsi, "#.#") + (rsi > lvHi ? " jenuh beli" : rsi < lvLo ? " jenuh jual" : ""), text_color = rsiCol, text_size = size.small)
+    table.cell(tb, 0, 1, "zona EA", text_color = #7FB892, text_size = size.small)
+    table.cell(tb, 1, 1, rsiZone == 1 ? "BUY (50-75)" : rsiZone == -1 ? "SELL (25-50)" : "di luar zona", text_color = rsiZone == 1 ? #00E04B : rsiZone == -1 ? #FF5C7A : #B8F5C9, text_size = size.small)
+    table.cell(tb, 0, 2, "MA " + str.tostring(ma1L) + "/" + str.tostring(ma2L) + "/" + str.tostring(ma3L), text_color = #7FB892, text_size = size.small)
+    table.cell(tb, 1, 2, aln == 1 ? "berjajar naik" : aln == -1 ? "berjajar turun" : "kusut", text_color = aln == 1 ? #00E04B : aln == -1 ? #FF5C7A : #B8F5C9, text_size = size.small)
+    table.cell(tb, 0, 3, "RSI vs MA-nya", text_color = #7FB892, text_size = size.small)
+    table.cell(tb, 1, 3, rsi > rsiMa ? "di atas (momentum naik)" : "di bawah (momentum turun)", text_color = rsi > rsiMa ? #00E04B : #FF5C7A, text_size = size.small)
