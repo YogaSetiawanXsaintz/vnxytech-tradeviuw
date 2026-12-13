@@ -139,6 +139,7 @@ var int pdir = 0
 var float pEntry = na
 var float pSl = na
 var float pAtr = na
+var float pFee = na   // biaya fee bolak-balik dalam satuan harga
 var bool safe = false
 var int pend = 0
 var bool pendRe = false
@@ -190,6 +191,7 @@ if pend != 0
     pdir := pend
     pEntry := open
     pAtr := atr[1]
+    pFee := open * 2 * feePct / 100
     slD = slAtr * pAtr
     if maxRisk > 0 and slD * qty > maxRisk
         slD := maxRisk / qty
@@ -202,7 +204,7 @@ if pend != 0
 if pdir != 0
     hit = pdir > 0 ? low <= pSl : high >= pSl
     if hit
-        r1 = f_close(pSl, safe ? (pSl - pEntry) * pdir > beLock * pAtr * 1.05 ? "trailing SL" : "SL impas" : "SL darurat")
+        r1 = f_close(pSl, safe ? (pSl - pEntry) * pdir > (pFee + beLock * pAtr) * 1.05 ? "trailing SL" : "SL impas" : "SL darurat")
         f_rec(r1)
         simNet += r1
         simN += 1
@@ -213,11 +215,12 @@ if pdir != 0
         pdir := 0
     else
         fav = pdir > 0 ? high - pEntry : pEntry - low
-        if fav >= beTrig * pAtr
-            be = pEntry + pdir * beLock * pAtr
+        // impas = tutup fee + sedikit profit, jadi "SL impas" tidak rugi karena fee
+        if fav >= math.max(beTrig * pAtr, pFee + beLock * pAtr * 1.5)
+            be = pEntry + pdir * (pFee + beLock * pAtr)
             pSl := pdir > 0 ? math.max(pSl, be) : math.min(pSl, be)
             safe := true
-        if fav >= trailStart * pAtr
+        if fav >= math.max(trailStart * pAtr, pFee + trailStart * pAtr * 0.5)
             cand = pdir > 0 ? swLo - 0.2 * atr : swHi + 0.2 * atr
             if pdir > 0 and cand > pSl and cand < close
                 pSl := cand
@@ -273,7 +276,7 @@ alertcondition(sigSell, "vnxytech BTC SELL", "vnxytech BTC SELL {{ticker}} di {{
 alertcondition(sigBuy or sigSell, "vnxytech BTC BUY/SELL", "vnxytech BTC sinyal {{ticker}} di {{close}}")
 
 // ---------------- Panel status (mirip panel EA) ----------------
-var table tb = table.new(position.top_right, 2, 13, bgcolor = color.new(#000000, 15), border_width = 0)
+var table tb = table.new(position.top_right, 2, 14, bgcolor = color.new(#000000, 15), border_width = 0)
 f_row(int r, string k, string v, color c) =>
     table.cell(tb, 0, r, k, text_color = #7FB892, text_size = size.small, text_halign = text.align_left)
     table.cell(tb, 1, r, v, text_color = c, text_size = size.small, text_halign = text.align_left)
@@ -283,27 +286,28 @@ if barstate.islast
     G = #00E04B
     R = #FF5C7A
     f_row(0, "vnxytech BTC", (fastMode ? "MODE CEPAT" : "mode normal") + " · " + str.tostring(qty) + " BTC · ATR " + str.tostring(atr, "#"), G)
-    f_row(1, "sesi", not sessOnly ? "24 jam" : sesOk ? "aktif (London/NY)" : "di luar sesi London/NY", sesOk ? G : R)
+    f_row(1, "fee bolak-balik", "$" + str.tostring(close * 2 * feePct / 100 * qty, "#.##") + " per posisi (" + str.tostring(close * 2 * feePct / 100 / math.max(atr, 1e-9), "#.#") + "x ATR)", #F2C94C)
+    f_row(2, "sesi", not sessOnly ? "24 jam" : sesOk ? "aktif (London/NY)" : "di luar sesi London/NY", sesOk ? G : R)
     if fastMode
-        f_row(2, "arah", wF0 > 0 ? "BUY" : wF0 < 0 ? "SELL" : "belum jelas", wF0 != 0 ? G : #B8F5C9)
-        f_row(3, "EMA / RSI", f_ok(useEMA, okEMA) + " / " + f_ok(useRSI, okRSI) + "  (RSI " + str.tostring(rsi, "#") + ")", #D8FFE4)
-        f_row(4, "CHoCH / Vol", f_ok(useCH, okCH) + " / " + f_ok(useVol, okVol) + "  (vol " + str.tostring(vr, "#.#") + "x)", #D8FFE4)
-        f_row(5, "ADX / ST", f_ok(useADX, okADX) + " / " + f_ok(useST, okST) + "  (ADX " + str.tostring(adx, "#") + ")", #D8FFE4)
-        f_row(6, "MACD/VWAP/HA", f_ok(useMACD, okMC) + " / " + f_ok(useVWAP, okVW) + " / " + f_ok(useHA, okHA), #D8FFE4)
+        f_row(3, "arah", wF0 > 0 ? "BUY" : wF0 < 0 ? "SELL" : "belum jelas", wF0 != 0 ? G : #B8F5C9)
+        f_row(4, "EMA / RSI", f_ok(useEMA, okEMA) + " / " + f_ok(useRSI, okRSI) + "  (RSI " + str.tostring(rsi, "#") + ")", #D8FFE4)
+        f_row(5, "CHoCH / Vol", f_ok(useCH, okCH) + " / " + f_ok(useVol, okVol) + "  (vol " + str.tostring(vr, "#.#") + "x)", #D8FFE4)
+        f_row(6, "ADX / ST", f_ok(useADX, okADX) + " / " + f_ok(useST, okST) + "  (ADX " + str.tostring(adx, "#") + ")", #D8FFE4)
+        f_row(7, "MACD/VWAP/HA", f_ok(useMACD, okMC) + " / " + f_ok(useVWAP, okVW) + " / " + f_ok(useHA, okHA), #D8FFE4)
     else
-        f_row(2, "skor M1", str.tostring(score), score >= 2 ? G : score <= -2 ? R : #B8F5C9)
-        f_row(3, "tren M1", f_dir(trM1), #D8FFE4)
-        f_row(4, "tren M15", f_dir(t15), #D8FFE4)
-        f_row(5, "tren H1", f_dir(t60), #D8FFE4)
-        f_row(6, "RSI / CHoCH", str.tostring(rsi, "#") + " / " + f_dir(evN), #D8FFE4)
-    f_row(7, "posisi sim", pdir == 0 ? "tidak ada" : (pdir > 0 ? "BUY " : "SELL ") + str.tostring(pEntry, format.mintick) + (safe ? " (aman)" : ""), pdir == 0 ? #B8F5C9 : G)
-    f_row(8, "SL sim", pdir == 0 ? "-" : str.tostring(pSl, format.mintick), safe ? G : R)
+        f_row(3, "skor M1", str.tostring(score), score >= 2 ? G : score <= -2 ? R : #B8F5C9)
+        f_row(4, "tren M1", f_dir(trM1), #D8FFE4)
+        f_row(5, "tren M15", f_dir(t15), #D8FFE4)
+        f_row(6, "tren H1", f_dir(t60), #D8FFE4)
+        f_row(7, "RSI / CHoCH", str.tostring(rsi, "#") + " / " + f_dir(evN), #D8FFE4)
+    f_row(8, "posisi sim", pdir == 0 ? "tidak ada" : (pdir > 0 ? "BUY " : "SELL ") + str.tostring(pEntry, format.mintick) + (safe ? " (aman)" : ""), pdir == 0 ? #B8F5C9 : G)
+    f_row(9, "SL sim", pdir == 0 ? "-" : str.tostring(pSl, format.mintick), safe ? G : R)
     i0 = array.indexof(dKeys, selKey)
     n0 = i0 < 0 ? 0 : array.get(dN, i0)
     w0 = i0 < 0 ? 0 : array.get(dW, i0)
     v0 = i0 < 0 ? 0.0 : array.get(dNet, i0)
     lbl = showDay == 0 ? "hari ini" : str.format_time(selKey * 86400000, "dd MMM", "UTC")
-    f_row(9, lbl, (v0 >= 0 ? "+" : "") + str.tostring(v0, "#.##") + " · " + str.tostring(n0) + " trade · WR " + (n0 > 0 ? str.tostring(w0 * 100 / n0, "#") : "0") + "%", v0 >= 0 ? G : R)
+    f_row(10, lbl, (v0 >= 0 ? "+" : "") + str.tostring(v0, "#.##") + " · " + str.tostring(n0) + " trade · WR " + (n0 > 0 ? str.tostring(w0 * 100 / n0, "#") : "0") + "%", v0 >= 0 ? G : R)
     float v7 = 0.0
     int n7 = 0
     int w7 = 0
@@ -313,6 +317,6 @@ if barstate.islast
             v7 += array.get(dNet, ij)
             n7 += array.get(dN, ij)
             w7 += array.get(dW, ij)
-    f_row(10, "7 hari", (v7 >= 0 ? "+" : "") + str.tostring(v7, "#.##") + " · " + str.tostring(n7) + " trade · WR " + (n7 > 0 ? str.tostring(w7 * 100 / n7, "#") : "0") + "%", v7 >= 0 ? G : R)
-    f_row(11, "status hari ini", haltDay == lastDk ? "berhenti (target/batas tercapai)" : "jalan · " + (f_dayNet(lastDk) >= 0 ? "+" : "") + str.tostring(f_dayNet(lastDk), "#.##") + " / -" + str.tostring(dLoss) + " / +" + str.tostring(dTarget), haltDay == lastDk ? #F2C94C : G)
-    f_row(12, "hasil sim", str.tostring(simN) + " trade · " + (simNet >= 0 ? "+" : "") + str.tostring(simNet, "#.##") + " · win " + (simN > 0 ? str.tostring(simW * 100 / simN, "#") : "0") + "%", simNet >= 0 ? G : R)
+    f_row(11, "7 hari", (v7 >= 0 ? "+" : "") + str.tostring(v7, "#.##") + " · " + str.tostring(n7) + " trade · WR " + (n7 > 0 ? str.tostring(w7 * 100 / n7, "#") : "0") + "%", v7 >= 0 ? G : R)
+    f_row(12, "status hari ini", haltDay == lastDk ? "berhenti (target/batas tercapai)" : "jalan · " + (f_dayNet(lastDk) >= 0 ? "+" : "") + str.tostring(f_dayNet(lastDk), "#.##") + " / -" + str.tostring(dLoss) + " / +" + str.tostring(dTarget), haltDay == lastDk ? #F2C94C : G)
+    f_row(13, "hasil sim", str.tostring(simN) + " trade · " + (simNet >= 0 ? "+" : "") + str.tostring(simNet, "#.##") + " · win " + (simN > 0 ? str.tostring(simW * 100 / simN, "#") : "0") + "%", simNet >= 0 ? G : R)
